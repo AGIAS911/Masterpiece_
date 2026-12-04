@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Doctor\DoctorProfileController;
 use App\Http\Controllers\Api\Doctor\DoctorScheduleController;
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\PublicDoctorController;
+use App\Http\Controllers\Api\Guardian\GuardianMonitoringController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -41,7 +42,7 @@ Route::prefix('admin')->group(function () {
 
         Route::get('/doctors', [AdminDoctorController::class, 'index']);
         Route::get('/doctors/{doctor}', [AdminDoctorController::class, 'show']);
-        
+
         Route::get('/users', [AdminUserController::class, 'index']);
         Route::get('/users/{user}', [AdminUserController::class, 'show']);
         Route::patch('/users/{user}/toggle-status', [AdminUserController::class, 'toggleStatus']);
@@ -64,6 +65,10 @@ Route::prefix('guardian')
         Route::get('/dependents/{patient}', [GuardianDependentController::class, 'show']);
         Route::put('/dependents/{patient}', [GuardianDependentController::class, 'update']);
         Route::post('/dependents/{patient}/regenerate-code', [GuardianDependentController::class, 'regenerateCode']);
+
+        Route::get('/dependents/{patient}/overview', [GuardianMonitoringController::class, 'overview']);
+        Route::get('/dependents/{patient}/logs', [GuardianMonitoringController::class, 'logs']);
+        Route::post('/dependents/{patient}/deduct-xp', [GuardianMonitoringController::class, 'deductXp']);
     });
 
 
