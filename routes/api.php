@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\AdminDoctorController;
 use App\Http\Controllers\Api\Admin\AdminPaymentController;
 use App\Http\Controllers\Api\Admin\AdminPlanController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\RegisterController;
 use App\Http\Controllers\Api\Guardian\GuardianDependentController;
@@ -16,6 +17,8 @@ use App\Http\Controllers\Api\Doctor\DoctorScheduleController;
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\PublicDoctorController;
 use App\Http\Controllers\Api\Guardian\GuardianMonitoringController;
+use App\Http\Controllers\Api\Patient\KidsGamificationController;
+use App\Http\Controllers\Api\Patient\PatientLogController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -114,4 +117,50 @@ Route::prefix('appointments')
         Route::post('/', [AppointmentController::class, 'store']);
         Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
         Route::post('/{appointment}/review', [AppointmentController::class, 'storeReview']);
+    });
+
+
+
+Route::prefix('patient')
+    ->middleware(['auth:sanctum', 'role:patient'])
+    ->group(function () {
+        Route::get('/dashboard', [PatientLogController::class, 'dashboard']);
+
+        Route::get('/glucose-logs', [PatientLogController::class, 'glucoseIndex']);
+        Route::post('/glucose-logs', [PatientLogController::class, 'storeGlucose']);
+
+        Route::get('/meal-logs', [PatientLogController::class, 'mealIndex']);
+        Route::post('/meal-logs', [PatientLogController::class, 'storeMeal']);
+
+        Route::get('/insulin-logs', [PatientLogController::class, 'insulinIndex']);
+        Route::post('/insulin-logs', [PatientLogController::class, 'storeInsulin']);
+
+        Route::get('/weight-logs', [PatientLogController::class, 'weightIndex']);
+        Route::post('/weight-logs', [PatientLogController::class, 'storeWeight']);
+
+        Route::prefix('gamification')->group(function () {
+            Route::get('/', [KidsGamificationController::class, 'show']);
+            Route::post('/claim/{xpTransaction}', [KidsGamificationController::class, 'claimGift']);
+            Route::post('/game-score', [KidsGamificationController::class, 'submitGameScore']);
+            Route::post('/avatar', [KidsGamificationController::class, 'updateAvatar']);
+            Route::post('/complete-tutorial', [KidsGamificationController::class, 'completeTutorial']);
+            Route::post('/unlock-item', [KidsGamificationController::class, 'unlockItem']);
+            Route::get('/exercise-readiness', [KidsGamificationController::class, 'exerciseReadiness']);
+            Route::post('/camera-workout', [KidsGamificationController::class, 'completeCameraWorkout']);
+        });
+    });
+
+
+
+Route::prefix('ai')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::post('/analyze-meal', [AiController::class, 'analyzeMeal'])
+            ->middleware('role:patient,guardian');
+
+        Route::get('/doctor/patients/{patient}/brief', [AiController::class, 'doctorPatientBrief'])
+            ->middleware(['role:doctor', 'doctor.approved']);
+
+        Route::get('/guardian/dependents/{patient}/weekly-summary', [AiController::class, 'guardianWeeklySummary'])
+            ->middleware('role:guardian');
     });
