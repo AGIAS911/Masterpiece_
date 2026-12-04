@@ -1,0 +1,112 @@
+<?php
+
+use App\Http\Controllers\Api\Admin\AdminAuthController;
+use App\Http\Controllers\Api\Admin\AdminDashboardController;
+use App\Http\Controllers\Api\Admin\AdminDoctorController;
+use App\Http\Controllers\Api\Admin\AdminPaymentController;
+use App\Http\Controllers\Api\Admin\AdminPlanController;
+use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\Auth\LoginController;
+use App\Http\Controllers\Api\Auth\RegisterController;
+use App\Http\Controllers\Api\Guardian\GuardianDependentController;
+use App\Http\Controllers\Api\Doctor\DoctorAppointmentController;
+use App\Http\Controllers\Api\Doctor\DoctorPatientController;
+use App\Http\Controllers\Api\Doctor\DoctorProfileController;
+use App\Http\Controllers\Api\Doctor\DoctorScheduleController;
+use App\Http\Controllers\Api\AppointmentController;
+use App\Http\Controllers\Api\PublicDoctorController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('auth')->group(function () {
+    Route::post('/register/guardian', [RegisterController::class, 'registerGuardian']);
+    Route::post('/register/patient', [RegisterController::class, 'registerPatient']);
+    Route::post('/register/doctor', [RegisterController::class, 'registerDoctor']);
+    Route::post('/login', [LoginController::class, 'login']);
+    Route::post('/kid-login', [LoginController::class, 'kidLogin']);
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/me', [LoginController::class, 'me']);
+        Route::post('/logout', [LoginController::class, 'logout']);
+    });
+});
+
+Route::prefix('admin')->group(function () {
+    Route::post('/login', [AdminAuthController::class, 'login']);
+
+    Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+        Route::get('/me', [AdminAuthController::class, 'me']);
+        Route::post('/logout', [AdminAuthController::class, 'logout']);
+
+        Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+
+        Route::get('/doctors', [AdminDoctorController::class, 'index']);
+        Route::get('/doctors/{doctor}', [AdminDoctorController::class, 'show']);
+        
+        Route::get('/users', [AdminUserController::class, 'index']);
+        Route::get('/users/{user}', [AdminUserController::class, 'show']);
+        Route::patch('/users/{user}/toggle-status', [AdminUserController::class, 'toggleStatus']);
+
+        Route::get('/plans', [AdminPlanController::class, 'index']);
+        Route::post('/plans', [AdminPlanController::class, 'store']);
+        Route::put('/plans/{plan}', [AdminPlanController::class, 'update']);
+        Route::patch('/plans/{plan}/toggle-status', [AdminPlanController::class, 'toggleStatus']);
+
+        Route::get('/payments', [AdminPaymentController::class, 'index']);
+        Route::get('/subscriptions', [AdminPaymentController::class, 'subscriptions']);
+    });
+});
+
+Route::prefix('guardian')
+    ->middleware(['auth:sanctum', 'role:guardian'])
+    ->group(function () {
+        Route::get('/dependents', [GuardianDependentController::class, 'index']);
+        Route::post('/dependents', [GuardianDependentController::class, 'store']);
+        Route::get('/dependents/{patient}', [GuardianDependentController::class, 'show']);
+        Route::put('/dependents/{patient}', [GuardianDependentController::class, 'update']);
+        Route::post('/dependents/{patient}/regenerate-code', [GuardianDependentController::class, 'regenerateCode']);
+    });
+
+
+
+
+
+
+Route::prefix('doctor')
+    ->middleware(['auth:sanctum', 'role:doctor'])
+    ->group(function () {
+        Route::get('/profile', [DoctorProfileController::class, 'show']);
+        Route::put('/profile', [DoctorProfileController::class, 'update']);
+
+        Route::middleware('doctor.approved')->group(function () {
+            Route::get('/schedules', [DoctorScheduleController::class, 'index']);
+            Route::post('/schedules', [DoctorScheduleController::class, 'store']);
+            Route::put('/schedules/{schedule}', [DoctorScheduleController::class, 'update']);
+            Route::delete('/schedules/{schedule}', [DoctorScheduleController::class, 'destroy']);
+
+            Route::get('/patients', [DoctorPatientController::class, 'index']);
+            Route::post('/patients', [DoctorPatientController::class, 'attach']);
+            Route::get('/patients/{patient}', [DoctorPatientController::class, 'show']);
+            Route::patch('/patients/{patient}/end-care', [DoctorPatientController::class, 'endCare']);
+            Route::post('/patients/{patient}/treatment-plans', [DoctorPatientController::class, 'storeTreatmentPlan']);
+            Route::post('/patients/{patient}/bonus', [DoctorPatientController::class, 'awardBonus']);
+
+            Route::get('/appointments', [DoctorAppointmentController::class, 'index']);
+            Route::patch('/appointments/{appointment}/status', [DoctorAppointmentController::class, 'updateStatus']);
+        });
+    });
+
+Route::prefix('doctors')->group(function () {
+    Route::get('/', [PublicDoctorController::class, 'index']);
+    Route::get('/{doctor}', [PublicDoctorController::class, 'show']);
+    Route::get('/{doctor}/available-slots', [PublicDoctorController::class, 'availableSlots']);
+});
+
+
+Route::prefix('appointments')
+    ->middleware(['auth:sanctum', 'role:patient,guardian'])
+    ->group(function () {
+        Route::get('/', [AppointmentController::class, 'index']);
+        Route::post('/', [AppointmentController::class, 'store']);
+        Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
+        Route::post('/{appointment}/review', [AppointmentController::class, 'storeReview']);
+    });
