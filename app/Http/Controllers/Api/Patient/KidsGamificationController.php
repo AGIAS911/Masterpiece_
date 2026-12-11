@@ -8,6 +8,8 @@ use App\Models\XpTransaction;
 use App\Services\GamificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class KidsGamificationController extends Controller
 {
@@ -104,6 +106,7 @@ class KidsGamificationController extends Controller
         ]);
     }
 
+
     public function updateAvatar(Request $request): JsonResponse
     {
         $patient = $this->resolveKidPatient($request);
@@ -112,19 +115,61 @@ class KidsGamificationController extends Controller
         }
 
         $validated = $request->validate([
-            'ai_avatar_url' => ['required', 'string', 'max:1000'],
+            'avatar_base64' => ['nullable', 'string', 'required_without:ai_avatar_url'],
+            'ai_avatar_url' => ['nullable', 'string', 'max:1000', 'required_without:avatar_base64'],
             'ai_avatar_prompt' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $profile = $this->gamification->getOrCreateProfile($patient);
+        $finalUrl = $validated['ai_avatar_url'] ?? null;
+
+        if (! empty($validated['avatar_base64'])) {
+            if (! preg_match('/^data:image\/(png|jpeg|webp);base64,(.+)$/s', $validated['avatar_base64'], $matches)) {
+                return response()->json(['message' => 'Invalid avatar image format.'], 422);
+            }
+
+            $binary = base64_decode($matches[2], true);
+            if ($binary === false || strlen($binary) > 5 * 1024 * 1024) {
+                return response()->json(['message' => 'Invalid or oversized avatar image.'], 422);
+            }
+
+            $ext = $matches[1] === 'jpeg' ? 'jpg' : $matches[1];
+            $filename = "hero_{$patient->id}_" . time() . ".{$ext}";
+            Storage::disk('public')->put("avatars/{$filename}", $binary);
+
+            // حذف صورة البطل القديمة إذا كانت محفوظة محلياً
+            if ($profile->ai_avatar_url && preg_match('/(hero_\d+_\d+\.(?:png|jpg|webp))$/', $profile->ai_avatar_url, $old)) {
+                Storage::disk('public')->delete("avatars/{$old[1]}");
+            }
+
+            $finalUrl = url("/api/avatars/{$filename}");
+        }
+
         $profile->update([
-            'ai_avatar_url' => $validated['ai_avatar_url'],
+            'ai_avatar_url' => $finalUrl,
             'ai_avatar_prompt' => $validated['ai_avatar_prompt'] ?? $profile->ai_avatar_prompt,
         ]);
 
         return response()->json([
             'message' => 'Avatar updated successfully.',
             'gamification' => $profile->fresh(),
+        ]);
+    }
+
+    public function serveAvatar(string $filename): BinaryFileResponse|JsonResponse
+    {
+        if (! preg_match('/^hero_\d+_\d+\.(png|jpg|webp)$/', $filename)) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        $path = Storage::disk('public')->path("avatars/{$filename}");
+        if (! is_file($path)) {
+            return response()->json(['message' => 'Not found.'], 404);
+        }
+
+        return response()->file($path, [
+            'Access-Control-Allow-Origin' => '*',
+            'Cache-Control' => 'public, max-age=31536000',
         ]);
     }
 

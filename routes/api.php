@@ -164,3 +164,11 @@ Route::prefix('ai')
         Route::get('/guardian/dependents/{patient}/weekly-summary', [AiController::class, 'guardianWeeklySummary'])
             ->middleware('role:guardian');
     });
+
+Route::prefix('ai')->middleware('auth:sanctum')->group(function () {
+    Route::post('/hero-avatar', [\App\Http\Controllers\Api\AiController::class, 'generateHeroAvatar'])
+        ->middleware('role:patient');
+});
+
+
+Route::get('/avatars/{filename}', [\App\Http\Controllers\Api\Patient\KidsGamificationController::class, 'serveAvatar']);

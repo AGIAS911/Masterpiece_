@@ -98,40 +98,95 @@ class GeminiAiService
         return $this->requestJson([['text' => $prompt]]);
     }
 
+    
     private function requestJson(array $parts): array
     {
         $apiKey = config('services.gemini.key');
-        $model = config('services.gemini.model', 'gemini-2.5-flash');
-        $baseUrl = config('services.gemini.base_url');
+        $primaryModel = config('services.gemini.model', 'gemini-3.8-flash');
+        $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
 
         if (! $apiKey) {
             throw new RuntimeException('GEMINI_API_KEY is not configured in .env.');
         }
 
-        $response = Http::timeout(30)
-            ->post("{$baseUrl}/models/{$model}:generateContent?key={$apiKey}", [
-                'contents' => [
-                    ['parts' => $parts],
-                ],
-                'generationConfig' => [
-                    'temperature' => 0.3,
-                    'responseMimeType' => 'application/json',
-                ],
-            ]);
+        $models = array_values(array_unique(array_filter([
+            'gemini-3.8-flash',
+            $primaryModel,
+            'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
+            'gemini-flash-latest',
+        ])));
 
-        if ($response->failed()) {
-            $error = $response->json('error.message') ?? 'Gemini API request failed.';
-            throw new RuntimeException($error, $response->status());
+        $lastError = 'Gemini request failed.';
+        $lastStatus = 503;
+
+        foreach ($models as $model) {
+            $response = Http::withoutVerifying()
+                ->timeout(30)
+                ->withHeaders([
+                    'Content-Type' => 'application/json',
+                    'X-goog-api-key' => $apiKey,
+                ])
+                ->post("{$baseUrl}/models/{$model}:generateContent", [
+                    'contents' => [
+                        ['parts' => $parts],
+                    ],
+                    'generationConfig' => [
+                        'temperature' => 0.4,
+                        'responseMimeType' => 'application/json',
+                    ],
+                ]);
+
+            if ($response->failed()) {
+                $lastStatus = $response->status();
+                $lastError = $response->json('error.message') ?? ('Gemini HTTP ' . $lastStatus);
+
+                if (in_array($lastStatus, [400, 404, 410, 429, 500, 503], true)) {
+                    continue;
+                }
+
+                throw new RuntimeException($lastError, $lastStatus);
+            }
+
+            $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');
+            $cleaned = trim(preg_replace('/^```(?:json)?|```$/m', '', $rawText));
+            $decoded = json_decode($cleaned, true);
+
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+
+            $lastError = 'Failed to parse structured JSON from Gemini.';
         }
 
-        $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');
-        $cleaned = trim(preg_replace('/^```(?:json)?|```$/m', '', $rawText));
-        $decoded = json_decode($cleaned, true);
+        throw new RuntimeException($lastError, $lastStatus);
+    }
 
-        if (! is_array($decoded)) {
-            throw new RuntimeException('Failed to parse structured JSON from Gemini.');
-        }
 
-        return $decoded;
+    public function designHeroAvatar(
+        string $heroName,
+        ?string $customPrompt = null,
+        array $defaults = []
+    ): array {
+        $gender = $defaults['gender'] ?? 'boy';
+        $hairColor = $defaults['hair_color'] ?? 'black';
+        $eyeColor = $defaults['eye_color'] ?? 'blue';
+        $outfit = $defaults['outfit'] ?? 'superhero';
+
+        $prompt = implode("\n", [
+            'You are a 2D RPG character designer for a kids game called Tawazun.',
+            "Hero name: {$heroName}",
+            $customPrompt
+                ? "Kid custom description: {$customPrompt}"
+                : "Selected options: gender={$gender}, hair={$hairColor}, eyes={$eyeColor}, outfit={$outfit}",
+            'Convert this into a vibrant, kid-safe 2D RPG character blueprint using valid hex colors.',
+            'Allowed hair_style: short, spiky, long, bob, twin_tails',
+            'Allowed headgear: none, wizard_hat, crown, helmet, headband, hood, cat_ears, visor',
+            'Allowed accessory: none, wand, shield, sword, bow, star_staff, cape_wings',
+            'Return ONLY valid JSON matching this exact schema:',
+            '{"hero_title":"string","skin_hex":"#fed7aa","hair_hex":"#1e293b","hair_style":"short","eye_hex":"#0284c7","suit_hex":"#2563eb","cape_hex":"#ef4444","accent_hex":"#facc15","headgear":"none","accessory":"none"}',
+        ]);
+
+        return $this->requestJson([['text' => $prompt]]);
     }
 }

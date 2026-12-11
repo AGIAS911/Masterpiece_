@@ -11,6 +11,7 @@ use App\Services\GeminiAiService;
 use App\Services\SubscriptionGateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class AiController extends Controller
@@ -51,7 +52,6 @@ class AiController extends Controller
             $billingUser = $patient->guardian_id ? User::find($patient->guardian_id) : $user;
         }
 
-        // فحص الحد اليومي لتحليل الوجبات بالذكاء الاصطناعي من SubscriptionGateService
         $dailyLimit = $billingUser
             ? $this->gate->getLimit($billingUser, 'max_daily_ai_meals', 3)
             : 3;
@@ -181,39 +181,258 @@ class AiController extends Controller
         ]);
     }
 
-    public function guardianWeeklySummary(Request $request, Patient $patient): JsonResponse
+    public function generateHeroAvatar(Request $request): JsonResponse
     {
         $user = $request->user();
+        $patient = $user?->patient;
 
-        if ((int) $patient->guardian_id !== (int) $user->id) {
-            return response()->json(['message' => 'Forbidden.'], 403);
+        if (! $patient || $patient->ui_mode !== 'kids') {
+            return response()->json(['message' => 'Avatar studio is available for kids mode accounts only.'], 403);
         }
 
-        if (! $this->gate->hasFeature($user, 'weekly_ai_summary')) {
-            return response()->json([
-                'message' => 'Weekly AI Summary requires a Family Care subscription.',
-                'feature' => 'weekly_ai_summary',
-            ], 403);
+        $validated = $request->validate([
+            'gender' => ['nullable', 'in:boy,girl'],
+            'hair_color' => ['nullable', 'string', 'max:40'],
+            'eye_color' => ['nullable', 'string', 'max:40'],
+            'outfit' => ['nullable', 'string', 'max:60'],
+            'custom_prompt' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        $customPrompt = trim((string) ($validated['custom_prompt'] ?? ''));
+        $primary = config('services.ai.avatar_provider', 'ollama');
+        $order = $primary === 'gemini' ? ['gemini', 'ollama'] : ['ollama', 'gemini'];
+
+        $dna = null;
+        $provider = 'smart_local';
+
+        foreach ($order as $candidate) {
+            if ($candidate === 'ollama') {
+                $dna = $this->requestAvatarFromOllama($user->name, $customPrompt, $validated);
+            } elseif ($candidate === 'gemini') {
+                $dna = $this->requestAvatarFromGemini($user->name, $customPrompt, $validated);
+            }
+
+            if (is_array($dna)) {
+                $provider = $candidate;
+                break;
+            }
         }
 
-        $stats = $this->collectPatientStats($patient, 7);
-        $language = $request->query('language', 'ar');
-
-        try {
-            $summary = $this->ai->generateGuardianWeeklySummary($patient, $stats, $language);
-        } catch (Throwable $e) {
-            return response()->json([
-                'message' => 'Failed to generate weekly AI summary.',
-                'error' => config('app.debug') ? $e->getMessage() : null,
-            ], 502);
+        if (! is_array($dna)) {
+            $dna = $this->buildSmartLocalRpgDna($user->name, $customPrompt, $validated);
         }
 
         return response()->json([
-            'patient_id' => $patient->id,
-            'period_days' => 7,
-            'metrics' => $stats,
-            'weekly_summary' => $summary,
+            'provider' => $provider,
+            'hero_title' => $dna['hero_title'] ?? ('Super ' . $user->name),
+            'rpg_dna' => [
+                'skin_hex' => $dna['skin_hex'] ?? '#fed7aa',
+                'hair_hex' => $dna['hair_hex'] ?? '#1e293b',
+                'hair_style' => $dna['hair_style'] ?? 'short',
+                'eye_hex' => $dna['eye_hex'] ?? '#0284c7',
+                'suit_hex' => $dna['suit_hex'] ?? '#4f46e5',
+                'cape_hex' => $dna['cape_hex'] ?? '#06b6d4',
+                'accent_hex' => $dna['accent_hex'] ?? '#facc15',
+                'headgear' => $dna['headgear'] ?? 'none',
+                'accessory' => $dna['accessory'] ?? 'none',
+            ],
+            'ai_avatar_prompt' => $customPrompt !== '' ? $customPrompt : json_encode($validated),
         ]);
+    }
+
+    private function requestAvatarFromOllama(string $heroName, string $customPrompt, array $validated): ?array
+    {
+        $ollamaUrl = rtrim((string) config('services.ollama.url', 'http://127.0.0.1:11434'), '/');
+        $ollamaModel = (string) config('services.ollama.model', 'qwen2.5:3b');
+
+        $gender = $validated['gender'] ?? 'boy';
+        $hairColor = $validated['hair_color'] ?? 'black';
+        $eyeColor = $validated['eye_color'] ?? 'blue';
+        $outfit = $validated['outfit'] ?? 'superhero';
+
+        $prompt = implode("\n", [
+            'You are a 2D RPG character designer for a kids game called Tawazun.',
+            "Hero name: {$heroName}",
+            $customPrompt !== ''
+                ? "Kid custom description: {$customPrompt}"
+                : "Selected options: gender={$gender}, hair={$hairColor}, eyes={$eyeColor}, outfit={$outfit}",
+            'Convert this into a vibrant, kid-safe 2D RPG character blueprint using valid hex colors.',
+            'Allowed hair_style: short, spiky, long, bob, twin_tails',
+            'Allowed headgear: none, wizard_hat, crown, helmet, headband, hood, cat_ears, visor',
+            'Allowed accessory: none, wand, shield, sword, bow, star_staff, cape_wings',
+            'Return ONLY valid JSON matching this exact schema:',
+            '{"hero_title":"string","skin_hex":"#fed7aa","hair_hex":"#1e293b","hair_style":"short","eye_hex":"#0284c7","suit_hex":"#2563eb","cape_hex":"#ef4444","accent_hex":"#facc15","headgear":"none","accessory":"none"}',
+        ]);
+
+        try {
+            $response = Http::connectTimeout(2)
+                ->timeout(30)
+                ->post("{$ollamaUrl}/api/generate", [
+                    'model' => $ollamaModel,
+                    'prompt' => $prompt,
+                    'format' => 'json',
+                    'stream' => false,
+                ]);
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $rawText = (string) $response->json('response', '');
+            if (preg_match('/\{.*\}/s', $rawText, $match)) {
+                $decoded = json_decode($match[0], true);
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
+            }
+        } catch (Throwable) {
+        }
+
+        return null;
+    }
+
+    private function requestAvatarFromGemini(string $heroName, string $customPrompt, array $validated): ?array
+    {
+        if (! config('services.gemini.key')) {
+            return null;
+        }
+
+        try {
+            $dna = $this->ai->designHeroAvatar(
+                $heroName,
+                $customPrompt !== '' ? $customPrompt : null,
+                $validated
+            );
+
+            return is_array($dna) ? $dna : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function buildSmartLocalRpgDna(string $heroName, string $prompt, array $defaults): array
+    {
+        $text = strtolower($prompt);
+        $isGirl = str_contains($text, 'girl')
+            || str_contains($text, 'princess')
+            || str_contains($text, 'queen')
+            || str_contains($text, 'woman')
+            || (($defaults['gender'] ?? 'boy') === 'girl' && ! str_contains($text, 'boy') && ! str_contains($text, 'man'));
+
+        $dna = [
+            'hero_title' => $prompt !== '' ? ucwords(substr($prompt, 0, 24)) : ('Super ' . $heroName),
+            'skin_hex' => '#fed7aa',
+            'hair_hex' => '#1e293b',
+            'hair_style' => $isGirl ? 'long' : 'spiky',
+            'eye_hex' => '#0284c7',
+            'suit_hex' => $isGirl ? '#ec4899' : '#2563eb',
+            'cape_hex' => $isGirl ? '#a855f7' : '#ef4444',
+            'accent_hex' => '#facc15',
+            'headgear' => 'none',
+            'accessory' => 'none',
+        ];
+
+        if (str_contains($text, 'batman') || str_contains($text, 'bat')) {
+            $dna['suit_hex'] = '#1f2937';
+            $dna['cape_hex'] = '#0f172a';
+            $dna['accent_hex'] = '#facc15';
+            $dna['headgear'] = 'cat_ears';
+            $dna['accessory'] = 'cape_wings';
+        } elseif (str_contains($text, 'spider')) {
+            $dna['suit_hex'] = '#dc2626';
+            $dna['cape_hex'] = '#1d4ed8';
+            $dna['accent_hex'] = '#ffffff';
+            $dna['headgear'] = 'visor';
+        } elseif (str_contains($text, 'iron')) {
+            $dna['suit_hex'] = '#b91c1c';
+            $dna['cape_hex'] = '#f59e0b';
+            $dna['accent_hex'] = '#38bdf8';
+            $dna['headgear'] = 'helmet';
+        } elseif (str_contains($text, 'cat') || str_contains($text, 'kitty') || str_contains($text, 'neko')) {
+            $dna['hair_hex'] = '#f97316';
+            $dna['suit_hex'] = '#fb923c';
+            $dna['cape_hex'] = '#fef08a';
+            $dna['eye_hex'] = '#16a34a';
+            $dna['headgear'] = 'cat_ears';
+        } elseif (str_contains($text, 'ninja') || str_contains($text, 'shadow')) {
+            $dna['suit_hex'] = '#0f172a';
+            $dna['cape_hex'] = '#dc2626';
+            $dna['headgear'] = 'headband';
+            $dna['accessory'] = 'sword';
+        } elseif (str_contains($text, 'princess') || str_contains($text, 'queen') || str_contains($text, 'king')) {
+            $dna['hair_style'] = $isGirl ? 'twin_tails' : 'short';
+            $dna['suit_hex'] = '#db2777';
+            $dna['cape_hex'] = '#f472b6';
+            $dna['headgear'] = 'crown';
+            $dna['accessory'] = 'star_staff';
+        } elseif (str_contains($text, 'wizard') || str_contains($text, 'mage') || str_contains($text, 'magic')) {
+            $dna['suit_hex'] = '#6d28d9';
+            $dna['cape_hex'] = '#4c1d95';
+            $dna['headgear'] = 'wizard_hat';
+            $dna['accessory'] = 'wand';
+        } elseif (str_contains($text, 'knight') || str_contains($text, 'warrior')) {
+            $dna['suit_hex'] = '#64748b';
+            $dna['cape_hex'] = '#b91c1c';
+            $dna['headgear'] = 'helmet';
+            $dna['accessory'] = 'shield';
+        } elseif (str_contains($text, 'robot') || str_contains($text, 'cyber') || str_contains($text, 'space')) {
+            $dna['suit_hex'] = '#0ea5e9';
+            $dna['cape_hex'] = '#1e293b';
+            $dna['accent_hex'] = '#22d3ee';
+            $dna['headgear'] = 'visor';
+        }
+
+        if (str_contains($text, 'ice') || str_contains($text, 'snow') || str_contains($text, 'blue')) {
+            $dna['suit_hex'] = '#0284c7';
+            $dna['cape_hex'] = '#7dd3fc';
+            $dna['accent_hex'] = '#e0f2fe';
+        } elseif (str_contains($text, 'fire') || str_contains($text, 'red')) {
+            $dna['suit_hex'] = '#dc2626';
+            $dna['cape_hex'] = '#f97316';
+            $dna['accent_hex'] = '#fde047';
+        } elseif (str_contains($text, 'green') || str_contains($text, 'forest')) {
+            $dna['suit_hex'] = '#16a34a';
+            $dna['cape_hex'] = '#15803d';
+            $dna['accent_hex'] = '#bef264';
+        } elseif (str_contains($text, 'pink') || str_contains($text, 'purple')) {
+            $dna['suit_hex'] = '#a855f7';
+            $dna['cape_hex'] = '#ec4899';
+        } elseif (str_contains($text, 'gold') || str_contains($text, 'yellow')) {
+            $dna['suit_hex'] = '#eab308';
+            $dna['cape_hex'] = '#ca8a04';
+        }
+
+        if (str_contains($text, 'sword')) {
+            $dna['accessory'] = 'sword';
+        } elseif (str_contains($text, 'shield')) {
+            $dna['accessory'] = 'shield';
+        } elseif (str_contains($text, 'bow') || str_contains($text, 'archer') || str_contains($text, 'sniper')) {
+            $dna['accessory'] = 'bow';
+        } elseif (str_contains($text, 'wand')) {
+            $dna['accessory'] = 'wand';
+        } elseif (str_contains($text, 'wing')) {
+            $dna['accessory'] = 'cape_wings';
+        }
+
+        if (str_contains($text, 'crown')) {
+            $dna['headgear'] = 'crown';
+        } elseif (str_contains($text, 'hood')) {
+            $dna['headgear'] = 'hood';
+        } elseif (str_contains($text, 'helmet')) {
+            $dna['headgear'] = 'helmet';
+        } elseif (str_contains($text, 'hat')) {
+            $dna['headgear'] = 'wizard_hat';
+        }
+
+        if (str_contains($text, 'blonde') || str_contains($text, 'yellow hair')) {
+            $dna['hair_hex'] = '#facc15';
+        } elseif (str_contains($text, 'white hair') || str_contains($text, 'silver')) {
+            $dna['hair_hex'] = '#e2e8f0';
+        } elseif (str_contains($text, 'red hair') || str_contains($text, 'ginger')) {
+            $dna['hair_hex'] = '#ea580c';
+        }
+
+        return $dna;
     }
 
     private function collectPatientStats(Patient $patient, int $days): array
