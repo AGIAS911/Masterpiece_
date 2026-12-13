@@ -4,10 +4,7 @@ namespace App\Http\Controllers\Api\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Doctor;
-use App\Models\Patient;
 use App\Models\User;
-use App\Models\WeightLog;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,82 +36,6 @@ class RegisterController extends Controller
 
         return response()->json([
             'message' => 'Guardian account registered successfully.',
-            'token' => $token,
-            'user' => $user,
-        ], 201);
-    }
-
-    public function registerPatient(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone_number' => ['required', 'string', 'max:30'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'date_of_birth' => ['required', 'date', 'before:today'],
-            'gender' => ['required', 'in:male,female'],
-            'health_condition' => ['required', 'in:diabetes,obesity,both'],
-            'diabetes_type' => ['required_if:health_condition,diabetes,both', 'nullable', 'in:type1,type2'],
-            'height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
-            'current_weight' => ['nullable', 'numeric', 'min:20', 'max:300'],
-            'target_weight' => ['nullable', 'numeric', 'min:20', 'max:300'],
-            'hba1c_latest' => ['nullable', 'numeric', 'min:3', 'max:20'],
-            'device_name' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $age = Carbon::parse($validated['date_of_birth'])->age;
-
-        if ($age < 18) {
-            return response()->json([
-                'message' => 'Patients under 18 must be registered by a guardian.',
-            ], 422);
-        }
-
-        $diabetesType = $validated['health_condition'] === 'obesity'
-            ? null
-            : ($validated['diabetes_type'] ?? null);
-
-        $user = DB::transaction(function () use ($validated, $diabetesType) {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'phone_number' => $validated['phone_number'],
-                'password' => Hash::make($validated['password']),
-                'primary_role' => 'patient',
-                'is_active' => true,
-                'register_date' => now()->toDateString(),
-            ]);
-
-            $patient = Patient::create([
-                'user_id' => $user->id,
-                'ui_mode' => 'adult',
-                'date_of_birth' => $validated['date_of_birth'],
-                'gender' => $validated['gender'],
-                'health_condition' => $validated['health_condition'],
-                'diabetes_type' => $diabetesType,
-                'height_cm' => $validated['height_cm'] ?? null,
-                'current_weight' => $validated['current_weight'] ?? null,
-                'target_weight' => $validated['target_weight'] ?? null,
-                'hba1c_latest' => $validated['hba1c_latest'] ?? null,
-                'insulin_regimen' => 'none',
-            ]);
-
-            if (! empty($validated['current_weight'])) {
-                WeightLog::create([
-                    'patient_id' => $patient->id,
-                    'weight' => $validated['current_weight'],
-                    'logged_date' => now()->toDateString(),
-                ]);
-            }
-
-            return $user;
-        });
-
-        $user->load('patient');
-        $token = $user->createToken($validated['device_name'] ?? 'patient-api')->plainTextToken;
-
-        return response()->json([
-            'message' => 'Patient account registered successfully.',
             'token' => $token,
             'user' => $user,
         ], 201);

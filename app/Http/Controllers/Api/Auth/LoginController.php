@@ -27,6 +27,12 @@ class LoginController extends Controller
             ], 401);
         }
 
+        if ($user->primary_role === 'patient') {
+            return response()->json([
+                'message' => 'Kids accounts must sign in using their Hero Login Code.',
+            ], 403);
+        }
+
         if (! $user->is_active) {
             return response()->json([
                 'message' => 'Your account has been suspended. Please contact support.',

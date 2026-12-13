@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Tawazun — Balanced Care for Every Generation')
+@section('title', 'Tawazun — Smart Pediatric Diabetes Care for Young Heroes')
 
 @section('content')
 <div class="relative overflow-hidden">
@@ -40,16 +40,16 @@
             <div class="lg:col-span-7">
                 <div class="inline-flex items-center gap-2 rounded-full border border-indigo-100 bg-indigo-50/80 px-4 py-1.5 text-xs font-bold text-indigo-700">
                     <span class="h-2 w-2 rounded-full bg-cyan-500"></span>
-                    Precision Care Meets Everyday Motivation
+                    Pediatric Diabetes Care Meets Everyday Motivation
                 </div>
 
                 <h1 class="mt-6 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem] lg:leading-[1.12]">
-                    Smart diabetes &amp; wellness balance for
-                    <span class="bg-gradient-to-r from-indigo-600 to-cyan-500 bg-clip-text text-transparent">every generation.</span>
+                    Smart diabetes care &amp; balance for
+                    <span class="bg-gradient-to-r from-indigo-600 to-cyan-500 bg-clip-text text-transparent">young heroes.</span>
                 </h1>
 
                 <p class="mt-6 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                    One connected platform uniting clinicians, parents, adult patients, and young heroes. Track glucose, scan meals with AI, book trusted specialists, and turn daily healthy habits into rewarding adventures.
+                    One connected platform uniting pediatric diabetes specialists, parents, and young heroes. Track glucose, scan meals with AI, book trusted doctors, and turn daily diabetes care into rewarding adventures.
                 </p>
 
                 <div class="mt-8 flex flex-wrap items-center gap-4">
@@ -80,8 +80,8 @@
                         <p class="mt-0.5 text-xs font-medium text-slate-500">Private on-device movement</p>
                     </div>
                     <div>
-                        <p class="text-2xl font-extrabold text-slate-900">4 Roles</p>
-                        <p class="mt-0.5 text-xs font-medium text-slate-500">Doctor, Parent, Adult &amp; Kid</p>
+                        <p class="text-2xl font-extrabold text-slate-900">Care Circle</p>
+                        <p class="mt-0.5 text-xs font-medium text-slate-500">Doctor, Parent &amp; Young Hero</p>
                     </div>
                 </div>
             </div>
@@ -139,7 +139,7 @@
                             </span>
                             <div>
                                 <p class="text-xs font-bold">Doctor Pre-Visit AI Brief</p>
-                                <p class="text-[11px] text-slate-300">14-day trend summary ready</p>
+                                <p class="text-[11px] text-slate-300">14-day pediatric trend ready</p>
                             </div>
                         </div>
                         <span class="text-xs font-bold text-cyan-300">Synced</span>
@@ -153,8 +153,8 @@
         <div class="mx-auto max-w-6xl px-6">
             <div class="mx-auto max-w-2xl text-center">
                 <span class="text-xs font-extrabold uppercase tracking-widest text-indigo-600">Tailored Experiences</span>
-                <h2 class="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Designed for every person in the care circle</h2>
-                <p class="mt-3 text-slate-600">Each role opens an interface built specifically for their daily rhythm, without clutter.</p>
+                <h2 class="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Designed for every person around your child</h2>
+                <p class="mt-3 text-slate-600">Each role opens a focused space built specifically for pediatric diabetes care, without clutter.</p>
             </div>
 
             <div class="mt-12 grid gap-6 md:grid-cols-3">
@@ -166,9 +166,9 @@
                             <circle cx="20" cy="10" r="2" />
                         </svg>
                     </div>
-                    <h3 class="mt-5 text-xl font-bold text-slate-900">Doctors &amp; Specialists</h3>
+                    <h3 class="mt-5 text-xl font-bold text-slate-900">Pediatric Doctors &amp; Specialists</h3>
                     <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Review AI clinical briefs before visits, publish personalized treatment plans, manage schedules, and motivate pediatric patients with bonus rewards.
+                        Review AI clinical briefs before visits, publish personalized diabetes care plans, manage schedules, and motivate young patients with bonus XP rewards.
                     </p>
                 </div>
 
@@ -178,21 +178,21 @@
                             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
                         </svg>
                     </div>
-                    <h3 class="mt-5 text-xl font-bold text-slate-900">Parents &amp; Young Heroes</h3>
+                    <h3 class="mt-5 text-xl font-bold text-slate-900">Parents &amp; Guardians</h3>
                     <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Parents monitor glucose alerts, weekly AI digests, and appointments while kids log in with a simple code to enjoy voice-guided games and safe camera workouts.
+                        Monitor your child's glucose readings, meals, insulin doses, and weekly AI summaries in real time, manage hero login codes, and book visits via CliQ or cash.
                     </p>
                 </div>
 
                 <div class="rounded-3xl border border-slate-200/80 bg-white p-7 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
                     <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
-                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" />
+                        <svg class="h-6 w-6 text-amber-500" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2L14.9 8.6L22 9.3L16.6 14L18.2 21L12 17.3L5.8 21L7.4 14L2 9.3L9.1 8.6L12 2Z" />
                         </svg>
                     </div>
-                    <h3 class="mt-5 text-xl font-bold text-slate-900">Adult Patients</h3>
+                    <h3 class="mt-5 text-xl font-bold text-slate-900">Young Heroes (Kids World)</h3>
                     <p class="mt-2 text-sm leading-relaxed text-slate-600">
-                        Log glucose, insulin, weight, and meals effortlessly. Get instant nutrition feedback from meal photos and book consultations via CliQ or cash.
+                        Sign in with a simple Hero Code to design an AI RPG character, explore Tawazun House, earn XP for healthy habits, and play glucose-safe camera workouts.
                     </p>
                 </div>
             </div>
@@ -203,10 +203,10 @@
         <div class="mx-auto max-w-6xl px-6">
             <div class="grid gap-10 lg:grid-cols-2 lg:items-center">
                 <div>
-                    <span class="text-xs font-extrabold uppercase tracking-widest text-indigo-600">Built For Real Life</span>
+                    <span class="text-xs font-extrabold uppercase tracking-widest text-indigo-600">Built For Families</span>
                     <h2 class="mt-2 text-3xl font-extrabold text-slate-900">Clinical clarity without feeling cold</h2>
                     <p class="mt-4 text-slate-600 leading-relaxed">
-                        Managing glucose is a daily journey. Tawazun pairs evidence-informed logging with thoughtful AI guidance so families stay calm and clinicians stay informed.
+                        Managing childhood diabetes is a daily journey. Tawazun pairs evidence-informed logging with thoughtful AI guidance and playful motivation so families stay calm and doctors stay informed.
                     </p>
 
                     <div class="mt-8 space-y-5">
@@ -214,7 +214,7 @@
                             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold">1</div>
                             <div>
                                 <h4 class="font-bold text-slate-900">Snap or Type Any Meal</h4>
-                                <p class="text-sm text-slate-600 mt-0.5">Instant calorie, carb, sugar, and glycemic estimates tailored to your profile.</p>
+                                <p class="text-sm text-slate-600 mt-0.5">Instant calorie, carb, sugar, and glycemic estimates tailored to your child's diabetes profile.</p>
                             </div>
                         </div>
 
@@ -230,7 +230,7 @@
                             <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold">3</div>
                             <div>
                                 <h4 class="font-bold text-slate-900">Effortless Specialist Booking</h4>
-                                <p class="text-sm text-slate-600 mt-0.5">Browse verified doctors, pick available slots, and confirm with CliQ or in-clinic cash.</p>
+                                <p class="text-sm text-slate-600 mt-0.5">Browse verified pediatric doctors, pick available slots, and confirm with CliQ or in-clinic cash.</p>
                             </div>
                         </div>
                     </div>
@@ -238,9 +238,9 @@
 
                 <div id="clinics" class="rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-8 text-white shadow-xl shadow-indigo-200 sm:p-10">
                     <span class="inline-block rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold tracking-wide">Ready To Begin?</span>
-                    <h3 class="mt-4 text-2xl font-extrabold sm:text-3xl">Start your balanced journey in under a minute.</h3>
+                    <h3 class="mt-4 text-2xl font-extrabold sm:text-3xl">Start your child's balanced journey in under a minute.</h3>
                     <p class="mt-3 text-sm leading-relaxed text-indigo-100 sm:text-base">
-                        Whether you are a specialist opening a digital clinic, a parent setting up a safe space for your child, or managing your own daily targets, Tawazun adapts to you.
+                        Whether you are a pediatric specialist opening a digital clinic or a parent setting up a safe, motivating world for your child with diabetes, Tawazun is built for you.
                     </p>
 
                     <div class="mt-8 flex flex-col gap-3 sm:flex-row">

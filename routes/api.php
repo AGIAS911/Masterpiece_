@@ -7,23 +7,22 @@ use App\Http\Controllers\Api\Admin\AdminPaymentController;
 use App\Http\Controllers\Api\Admin\AdminPlanController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\AiController;
+use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\RegisterController;
-use App\Http\Controllers\Api\Guardian\GuardianDependentController;
 use App\Http\Controllers\Api\Doctor\DoctorAppointmentController;
 use App\Http\Controllers\Api\Doctor\DoctorPatientController;
 use App\Http\Controllers\Api\Doctor\DoctorProfileController;
 use App\Http\Controllers\Api\Doctor\DoctorScheduleController;
-use App\Http\Controllers\Api\AppointmentController;
-use App\Http\Controllers\Api\PublicDoctorController;
+use App\Http\Controllers\Api\Guardian\GuardianDependentController;
 use App\Http\Controllers\Api\Guardian\GuardianMonitoringController;
 use App\Http\Controllers\Api\Patient\KidsGamificationController;
 use App\Http\Controllers\Api\Patient\PatientLogController;
+use App\Http\Controllers\Api\PublicDoctorController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
     Route::post('/register/guardian', [RegisterController::class, 'registerGuardian']);
-    Route::post('/register/patient', [RegisterController::class, 'registerPatient']);
     Route::post('/register/doctor', [RegisterController::class, 'registerDoctor']);
     Route::post('/login', [LoginController::class, 'login']);
     Route::post('/kid-login', [LoginController::class, 'kidLogin']);
@@ -74,11 +73,6 @@ Route::prefix('guardian')
         Route::post('/dependents/{patient}/deduct-xp', [GuardianMonitoringController::class, 'deductXp']);
     });
 
-
-
-
-
-
 Route::prefix('doctor')
     ->middleware(['auth:sanctum', 'role:doctor'])
     ->group(function () {
@@ -109,17 +103,18 @@ Route::prefix('doctors')->group(function () {
     Route::get('/{doctor}/available-slots', [PublicDoctorController::class, 'availableSlots']);
 });
 
-
 Route::prefix('appointments')
-    ->middleware(['auth:sanctum', 'role:patient,guardian'])
+    ->middleware('auth:sanctum')
     ->group(function () {
-        Route::get('/', [AppointmentController::class, 'index']);
-        Route::post('/', [AppointmentController::class, 'store']);
-        Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
-        Route::post('/{appointment}/review', [AppointmentController::class, 'storeReview']);
+        Route::get('/', [AppointmentController::class, 'index'])
+            ->middleware('role:patient,guardian');
+
+        Route::middleware('role:guardian')->group(function () {
+            Route::post('/', [AppointmentController::class, 'store']);
+            Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
+            Route::post('/{appointment}/review', [AppointmentController::class, 'storeReview']);
+        });
     });
-
-
 
 Route::prefix('patient')
     ->middleware(['auth:sanctum', 'role:patient'])
@@ -150,13 +145,14 @@ Route::prefix('patient')
         });
     });
 
-
-
 Route::prefix('ai')
     ->middleware('auth:sanctum')
     ->group(function () {
         Route::post('/analyze-meal', [AiController::class, 'analyzeMeal'])
             ->middleware('role:patient,guardian');
+
+        Route::post('/hero-avatar', [AiController::class, 'generateHeroAvatar'])
+            ->middleware('role:patient');
 
         Route::get('/doctor/patients/{patient}/brief', [AiController::class, 'doctorPatientBrief'])
             ->middleware(['role:doctor', 'doctor.approved']);
@@ -165,10 +161,4 @@ Route::prefix('ai')
             ->middleware('role:guardian');
     });
 
-Route::prefix('ai')->middleware('auth:sanctum')->group(function () {
-    Route::post('/hero-avatar', [\App\Http\Controllers\Api\AiController::class, 'generateHeroAvatar'])
-        ->middleware('role:patient');
-});
-
-
-Route::get('/avatars/{filename}', [\App\Http\Controllers\Api\Patient\KidsGamificationController::class, 'serveAvatar']);
+Route::get('/avatars/{filename}', [KidsGamificationController::class, 'serveAvatar']);

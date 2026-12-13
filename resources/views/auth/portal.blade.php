@@ -26,7 +26,7 @@
         <div class="mb-9 flex flex-col items-center text-center">
             <x-tawazun-logo size="lg" />
             <p class="mt-3 text-sm font-medium text-slate-500">
-                Select how you would like to continue
+                Pediatric Diabetes Care — Select how you would like to continue
             </p>
         </div>
 
@@ -43,25 +43,7 @@
                     </span>
                     <div class="text-left">
                         <p class="text-base font-extrabold leading-tight">I am a Doctor / Specialist</p>
-                        <p class="mt-0.5 text-xs font-medium text-indigo-100">Manage patients, schedules &amp; care plans</p>
-                    </div>
-                </div>
-                <svg class="h-5 w-5 text-indigo-200 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m9 18 6-6-6-6" />
-                </svg>
-            </a>
-
-            <a href="{{ route('login', ['role' => 'patient']) }}"
-               class="group flex w-full items-center justify-between rounded-2xl bg-indigo-600 px-6 py-4 text-white shadow-md shadow-indigo-200/70 transition-all hover:-translate-y-0.5 hover:bg-indigo-700 hover:shadow-lg">
-                <div class="flex items-center gap-4">
-                    <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15">
-                        <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-                        </svg>
-                    </span>
-                    <div class="text-left">
-                        <p class="text-base font-extrabold leading-tight">I am an Adult Patient</p>
-                        <p class="mt-0.5 text-xs font-medium text-indigo-100">Track glucose, meals, insulin &amp; bookings</p>
+                        <p class="mt-0.5 text-xs font-medium text-indigo-100">Manage young patients, schedules &amp; care plans</p>
                     </div>
                 </div>
                 <svg class="h-5 w-5 text-indigo-200 transition-transform group-hover:translate-x-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

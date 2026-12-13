@@ -98,7 +98,7 @@ class GeminiAiService
         return $this->requestJson([['text' => $prompt]]);
     }
 
-    
+
     private function requestJson(array $parts): array
     {
         $apiKey = config('services.gemini.key');
@@ -174,17 +174,17 @@ class GeminiAiService
         $outfit = $defaults['outfit'] ?? 'superhero';
 
         $prompt = implode("\n", [
-            'You are a 2D RPG character designer for a kids game called Tawazun.',
+            'You are a creative 2D RPG character designer for a kids game called Tawazun.',
             "Hero name: {$heroName}",
             $customPrompt
                 ? "Kid custom description: {$customPrompt}"
                 : "Selected options: gender={$gender}, hair={$hairColor}, eyes={$eyeColor}, outfit={$outfit}",
-            'Convert this into a vibrant, kid-safe 2D RPG character blueprint using valid hex colors.',
+            'Design vibrant, kid-safe 2D RPG colors and gear that strictly match the description.',
             'Allowed hair_style: short, spiky, long, bob, twin_tails',
             'Allowed headgear: none, wizard_hat, crown, helmet, headband, hood, cat_ears, visor',
             'Allowed accessory: none, wand, shield, sword, bow, star_staff, cape_wings',
-            'Return ONLY valid JSON matching this exact schema:',
-            '{"hero_title":"string","skin_hex":"#fed7aa","hair_hex":"#1e293b","hair_style":"short","eye_hex":"#0284c7","suit_hex":"#2563eb","cape_hex":"#ef4444","accent_hex":"#facc15","headgear":"none","accessory":"none"}',
+            'Return ONLY valid JSON with these exact keys and valid 6-digit hex colors (#RRGGBB):',
+            '{"hero_title":"<2-4 word title>","skin_hex":"#RRGGBB","hair_hex":"#RRGGBB","hair_style":"<allowed>","eye_hex":"#RRGGBB","suit_hex":"#RRGGBB","cape_hex":"#RRGGBB","accent_hex":"#RRGGBB","headgear":"<allowed>","accessory":"<allowed>"}',
         ]);
 
         return $this->requestJson([['text' => $prompt]]);

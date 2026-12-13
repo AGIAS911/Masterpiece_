@@ -222,19 +222,21 @@ class AiController extends Controller
             $dna = $this->buildSmartLocalRpgDna($user->name, $customPrompt, $validated);
         }
 
+        $clean = $this->sanitizeRpgDna($dna, $user->name, $customPrompt, $validated);
+
         return response()->json([
             'provider' => $provider,
-            'hero_title' => $dna['hero_title'] ?? ('Super ' . $user->name),
+            'hero_title' => $clean['hero_title'],
             'rpg_dna' => [
-                'skin_hex' => $dna['skin_hex'] ?? '#fed7aa',
-                'hair_hex' => $dna['hair_hex'] ?? '#1e293b',
-                'hair_style' => $dna['hair_style'] ?? 'short',
-                'eye_hex' => $dna['eye_hex'] ?? '#0284c7',
-                'suit_hex' => $dna['suit_hex'] ?? '#4f46e5',
-                'cape_hex' => $dna['cape_hex'] ?? '#06b6d4',
-                'accent_hex' => $dna['accent_hex'] ?? '#facc15',
-                'headgear' => $dna['headgear'] ?? 'none',
-                'accessory' => $dna['accessory'] ?? 'none',
+                'skin_hex' => $clean['skin_hex'],
+                'hair_hex' => $clean['hair_hex'],
+                'hair_style' => $clean['hair_style'],
+                'eye_hex' => $clean['eye_hex'],
+                'suit_hex' => $clean['suit_hex'],
+                'cape_hex' => $clean['cape_hex'],
+                'accent_hex' => $clean['accent_hex'],
+                'headgear' => $clean['headgear'],
+                'accessory' => $clean['accessory'],
             ],
             'ai_avatar_prompt' => $customPrompt !== '' ? $customPrompt : json_encode($validated),
         ]);
@@ -250,35 +252,47 @@ class AiController extends Controller
         $eyeColor = $validated['eye_color'] ?? 'blue';
         $outfit = $validated['outfit'] ?? 'superhero';
 
-        $prompt = implode("\n", [
-            'You are a 2D RPG character designer for a kids game called Tawazun.',
-            "Hero name: {$heroName}",
-            $customPrompt !== ''
-                ? "Kid custom description: {$customPrompt}"
-                : "Selected options: gender={$gender}, hair={$hairColor}, eyes={$eyeColor}, outfit={$outfit}",
-            'Convert this into a vibrant, kid-safe 2D RPG character blueprint using valid hex colors.',
-            'Allowed hair_style: short, spiky, long, bob, twin_tails',
-            'Allowed headgear: none, wizard_hat, crown, helmet, headband, hood, cat_ears, visor',
-            'Allowed accessory: none, wand, shield, sword, bow, star_staff, cape_wings',
-            'Return ONLY valid JSON matching this exact schema:',
-            '{"hero_title":"string","skin_hex":"#fed7aa","hair_hex":"#1e293b","hair_style":"short","eye_hex":"#0284c7","suit_hex":"#2563eb","cape_hex":"#ef4444","accent_hex":"#facc15","headgear":"none","accessory":"none"}',
+        $userRequest = $customPrompt !== ''
+            ? "Hero name: {$heroName}. Description: {$customPrompt}"
+            : "Hero name: {$heroName}. Options: gender={$gender}, hair={$hairColor}, eyes={$eyeColor}, outfit={$outfit}";
+
+        $systemPrompt = implode("\n", [
+            'You are a creative 2D RPG character designer for a kids game.',
+            'Design colors, hairstyle, headgear, and accessory that strictly match the requested description.',
+            'Output ONLY a single JSON object with keys: hero_title, skin_hex, hair_hex, hair_style, eye_hex, suit_hex, cape_hex, accent_hex, headgear, accessory.',
+            'All *_hex fields MUST be valid 6-digit hex colors like #dc2626.',
+            'hair_style MUST be one of: short, spiky, long, bob, twin_tails.',
+            'headgear MUST be one of: none, wizard_hat, crown, helmet, headband, hood, cat_ears, visor.',
+            'accessory MUST be one of: none, wand, shield, sword, bow, star_staff, cape_wings.',
+            'Never copy colors from examples unless the user asks for that color.',
         ]);
 
         try {
             $response = Http::connectTimeout(2)
                 ->timeout(30)
-                ->post("{$ollamaUrl}/api/generate", [
+                ->post("{$ollamaUrl}/api/chat", [
                     'model' => $ollamaModel,
-                    'prompt' => $prompt,
                     'format' => 'json',
                     'stream' => false,
+                    'options' => [
+                        'temperature' => 0.7,
+                        'num_predict' => 220,
+                    ],
+                    'messages' => [
+                        ['role' => 'system', 'content' => $systemPrompt],
+                        ['role' => 'user', 'content' => 'Hero name: Ali. Description: green forest archer'],
+                        ['role' => 'assistant', 'content' => '{"hero_title":"Forest Archer Ali","skin_hex":"#fed7aa","hair_hex":"#78350f","hair_style":"spiky","eye_hex":"#16a34a","suit_hex":"#15803d","cape_hex":"#166534","accent_hex":"#bef264","headgear":"hood","accessory":"bow"}'],
+                        ['role' => 'user', 'content' => 'Hero name: Sara. Description: ice cat princess'],
+                        ['role' => 'assistant', 'content' => '{"hero_title":"Ice Cat Princess","skin_hex":"#ffedd5","hair_hex":"#e0f2fe","hair_style":"twin_tails","eye_hex":"#0ea5e9","suit_hex":"#38bdf8","cape_hex":"#bae6fd","accent_hex":"#ffffff","headgear":"cat_ears","accessory":"star_staff"}'],
+                        ['role' => 'user', 'content' => $userRequest],
+                    ],
                 ]);
 
             if (! $response->successful()) {
                 return null;
             }
 
-            $rawText = (string) $response->json('response', '');
+            $rawText = (string) $response->json('message.content', '');
             if (preg_match('/\{.*\}/s', $rawText, $match)) {
                 $decoded = json_decode($match[0], true);
                 if (is_array($decoded)) {
@@ -289,6 +303,65 @@ class AiController extends Controller
         }
 
         return null;
+    }
+
+    private function sanitizeRpgDna(array $dna, string $heroName, string $customPrompt, array $defaults): array
+    {
+        $fallback = $this->buildSmartLocalRpgDna($heroName, $customPrompt, $defaults);
+
+        $hex = static function ($value, string $default): string {
+            $v = trim((string) $value);
+            return preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? $v : $default;
+        };
+
+        $allowedHair = ['short', 'spiky', 'long', 'bob', 'twin_tails'];
+        $allowedHeadgear = ['none', 'wizard_hat', 'crown', 'helmet', 'headband', 'hood', 'cat_ears', 'visor'];
+        $allowedAccessory = ['none', 'wand', 'shield', 'sword', 'bow', 'star_staff', 'cape_wings'];
+
+        $hairStyle = strtolower(trim((string) ($dna['hair_style'] ?? '')));
+        if (! in_array($hairStyle, $allowedHair, true)) {
+            $hairStyle = $fallback['hair_style'];
+        }
+
+        $headgear = strtolower(trim((string) ($dna['headgear'] ?? '')));
+        if (! in_array($headgear, $allowedHeadgear, true)) {
+            $headgear = match (true) {
+                str_contains($headgear, 'band') => 'headband',
+                str_contains($headgear, 'hat') => 'wizard_hat',
+                str_contains($headgear, 'crown') || str_contains($headgear, 'tiara') => 'crown',
+                str_contains($headgear, 'helm') => 'helmet',
+                str_contains($headgear, 'hood') || str_contains($headgear, 'cowl') => 'hood',
+                str_contains($headgear, 'cat') || str_contains($headgear, 'ear') => 'cat_ears',
+                str_contains($headgear, 'visor') || str_contains($headgear, 'mask') => 'visor',
+                default => $fallback['headgear'],
+            };
+        }
+
+        $accessory = strtolower(trim((string) ($dna['accessory'] ?? '')));
+        if (! in_array($accessory, $allowedAccessory, true)) {
+            $accessory = match (true) {
+                str_contains($accessory, 'sword') || str_contains($accessory, 'katana') || str_contains($accessory, 'blade') => 'sword',
+                str_contains($accessory, 'shield') => 'shield',
+                str_contains($accessory, 'bow') => 'bow',
+                str_contains($accessory, 'wand') => 'wand',
+                str_contains($accessory, 'staff') => 'star_staff',
+                str_contains($accessory, 'wing') => 'cape_wings',
+                default => $fallback['accessory'],
+            };
+        }
+
+        return [
+            'hero_title' => trim((string) ($dna['hero_title'] ?? '')) ?: $fallback['hero_title'],
+            'skin_hex' => $hex($dna['skin_hex'] ?? '', $fallback['skin_hex']),
+            'hair_hex' => $hex($dna['hair_hex'] ?? '', $fallback['hair_hex']),
+            'hair_style' => $hairStyle,
+            'eye_hex' => $hex($dna['eye_hex'] ?? '', $fallback['eye_hex']),
+            'suit_hex' => $hex($dna['suit_hex'] ?? '', $fallback['suit_hex']),
+            'cape_hex' => $hex($dna['cape_hex'] ?? '', $fallback['cape_hex']),
+            'accent_hex' => $hex($dna['accent_hex'] ?? '', $fallback['accent_hex']),
+            'headgear' => $headgear,
+            'accessory' => $accessory,
+        ];
     }
 
     private function requestAvatarFromGemini(string $heroName, string $customPrompt, array $validated): ?array

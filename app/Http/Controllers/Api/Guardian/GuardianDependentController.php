@@ -53,29 +53,23 @@ class GuardianDependentController extends Controller
             'gender' => ['required', 'in:male,female'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
             'emergency_contact' => ['nullable', 'string', 'max:30'],
-            'health_condition' => ['required', 'in:diabetes,obesity,both'],
-            'diabetes_type' => ['required_if:health_condition,diabetes,both', 'nullable', 'in:type1,type2'],
+            'health_condition' => ['nullable', 'in:diabetes,both'],
+            'diabetes_type' => ['required', 'in:type1,type2'],
             'height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
             'current_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
             'target_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
             'hba1c_latest' => ['nullable', 'numeric', 'min:3', 'max:20'],
-            'ui_mode' => ['nullable', 'in:kids,adult'],
         ]);
 
         $age = Carbon::parse($validated['date_of_birth'])->age;
 
         if ($age >= 18) {
             return response()->json([
-                'message' => 'Dependents must be under 18 years old. Adults should register independently.',
+                'message' => 'Tawazun is exclusively for diabetic children under 18 years old.',
             ], 422);
         }
 
-        $uiMode = $age <= 12 ? 'kids' : ($validated['ui_mode'] ?? 'kids');
-        $diabetesType = $validated['health_condition'] === 'obesity'
-            ? null
-            : ($validated['diabetes_type'] ?? null);
-
-        $dependent = DB::transaction(function () use ($guardian, $validated, $uiMode, $diabetesType) {
+        $dependent = DB::transaction(function () use ($guardian, $validated) {
             $childUser = User::create([
                 'name' => $validated['name'],
                 'email' => 'kid.' . Str::lower(Str::random(10)) . '@kids.tawazun.local',
@@ -91,12 +85,12 @@ class GuardianDependentController extends Controller
                 'guardian_id' => $guardian->id,
                 'guardian_relationship' => $validated['guardian_relationship'] ?? 'parent',
                 'emergency_contact' => $validated['emergency_contact'] ?? $guardian->phone_number,
-                'ui_mode' => $uiMode,
+                'ui_mode' => 'kids',
                 'login_code' => $this->generateUniqueLoginCode(),
                 'date_of_birth' => $validated['date_of_birth'],
                 'gender' => $validated['gender'],
-                'health_condition' => $validated['health_condition'],
-                'diabetes_type' => $diabetesType,
+                'health_condition' => $validated['health_condition'] ?? 'diabetes',
+                'diabetes_type' => $validated['diabetes_type'],
                 'height_cm' => $validated['height_cm'] ?? null,
                 'current_weight' => $validated['current_weight'] ?? null,
                 'target_weight' => $validated['target_weight'] ?? null,
@@ -156,18 +150,13 @@ class GuardianDependentController extends Controller
             'name' => ['sometimes', 'string', 'max:255'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
             'emergency_contact' => ['nullable', 'string', 'max:30'],
-            'health_condition' => ['sometimes', 'in:diabetes,obesity,both'],
-            'diabetes_type' => ['nullable', 'in:type1,type2'],
+            'health_condition' => ['sometimes', 'in:diabetes,both'],
+            'diabetes_type' => ['sometimes', 'required', 'in:type1,type2'],
             'height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
             'current_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
             'target_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
             'hba1c_latest' => ['nullable', 'numeric', 'min:3', 'max:20'],
         ]);
-
-        $newCondition = $validated['health_condition'] ?? $patient->health_condition;
-        if ($newCondition === 'obesity') {
-            $validated['diabetes_type'] = null;
-        }
 
         DB::transaction(function () use ($patient, $validated) {
             if (isset($validated['name']) && $patient->user) {

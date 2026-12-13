@@ -120,4 +120,15 @@ class Patient extends Model
     {
         return $this->hasMany(InsulinLog::class);
     }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Patient $patient) {
+            $patient->ui_mode = 'kids';
+
+            if (empty($patient->health_condition) || $patient->health_condition === 'obesity') {
+                $patient->health_condition = 'diabetes';
+            }
+        });
+    }
 }
