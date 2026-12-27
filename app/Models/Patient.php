@@ -16,6 +16,7 @@ class Patient extends Model
         'guardian_relationship',
         'emergency_contact',
         'login_code',
+        'pin_code', 
         'date_of_birth',
         'gender',
         'health_condition',
@@ -35,6 +36,14 @@ class Patient extends Model
         'basal_time',
     ];
 
+    protected $hidden = [
+        'pin_code',
+    ];
+
+    protected $appends = [
+        'has_pin',
+    ];
+
     protected $casts = [
         'date_of_birth' => 'date',
         'height_cm' => 'float',
@@ -48,6 +57,16 @@ class Patient extends Model
         'target_glucose' => 'integer',
         'basal_dose_units' => 'float',
     ];
+
+    public function getHasPinAttribute(): bool
+    {
+        return ! empty($this->attributes['pin_code']);
+    }
+
+    public function deviceSignature(): string
+    {
+        return hash_hmac('sha256', $this->id . '|' . $this->login_code, (string) config('app.key'));
+    }
 
     public function user()
     {

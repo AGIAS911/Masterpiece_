@@ -64,7 +64,7 @@ class LoginController extends Controller
 
         if (! $patient || ! $patient->user) {
             return response()->json([
-                'message' => 'Invalid login code.',
+                'message' => 'Invalid hero code.',
             ], 401);
         }
 
@@ -74,13 +74,86 @@ class LoginController extends Controller
             ], 403);
         }
 
-        $token = $patient->user->createToken($validated['device_name'] ?? 'kid-device')->plainTextToken;
+        $user = $patient->user;
+        $user->load('patient.gamification');
+
+        $token = $user->createToken($validated['device_name'] ?? 'kid-device')->plainTextToken;
 
         return response()->json([
             'message' => 'Welcome back!',
             'token' => $token,
-            'user' => $patient->user,
-            'patient' => $patient,
+            'user' => $user,
+            'patient' => $user->patient,
+            'device_signature' => $patient->deviceSignature(),
+            'needs_pin_setup' => ! $patient->has_pin,
+        ]);
+    }
+
+    public function kidPinLogin(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'pin_code' => ['required', 'digits:4'],
+            'device_signature' => ['required', 'string', 'size:64'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $patient = Patient::with(['user', 'gamification'])->find($validated['patient_id']);
+
+        if (! $patient || ! $patient->user) {
+            return response()->json(['message' => 'Hero not found.'], 404);
+        }
+
+        if (! hash_equals($patient->deviceSignature(), $validated['device_signature'])) {
+            return response()->json([
+                'message' => 'This hero code was refreshed by your parent. Please enter the new Hero Code.',
+                'code_expired' => true,
+            ], 401);
+        }
+
+        if (! $patient->user->is_active) {
+            return response()->json(['message' => 'This account is currently suspended.'], 403);
+        }
+
+        if (! $patient->has_pin || ! Hash::check($validated['pin_code'], $patient->pin_code)) {
+            return response()->json([
+                'message' => 'Wrong PIN! Try again.',
+            ], 401);
+        }
+
+        $user = $patient->user;
+        $user->load('patient.gamification');
+
+        $token = $user->createToken($validated['device_name'] ?? 'kid-device')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Welcome back, Hero!',
+            'token' => $token,
+            'user' => $user,
+            'patient' => $user->patient,
+            'device_signature' => $patient->deviceSignature(),
+        ]);
+    }
+
+    public function setKidPin(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'pin_code' => ['required', 'digits:4'],
+        ]);
+
+        $patient = $request->user()->patient;
+
+        if (! $patient) {
+            return response()->json(['message' => 'Patient profile not found.'], 404);
+        }
+
+        $patient->update([
+            'pin_code' => Hash::make($validated['pin_code']),
+        ]);
+
+        return response()->json([
+            'message' => 'Secret PIN saved!',
+            'has_pin' => true,
         ]);
     }
 

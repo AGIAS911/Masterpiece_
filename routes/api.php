@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Guardian\GuardianMonitoringController;
 use App\Http\Controllers\Api\Patient\KidsGamificationController;
 use App\Http\Controllers\Api\Patient\PatientLogController;
 use App\Http\Controllers\Api\PublicDoctorController;
+use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function () {
@@ -26,6 +27,7 @@ Route::prefix('auth')->group(function () {
     Route::post('/register/doctor', [RegisterController::class, 'registerDoctor']);
     Route::post('/login', [LoginController::class, 'login']);
     Route::post('/kid-login', [LoginController::class, 'kidLogin']);
+    Route::post('/kid-pin-login', [LoginController::class, 'kidPinLogin'])->middleware('throttle:10,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [LoginController::class, 'me']);
@@ -116,6 +118,18 @@ Route::prefix('appointments')
         });
     });
 
+Route::prefix('subscriptions')->group(function () {
+    Route::get('/plans', [SubscriptionController::class, 'plans']);
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/current', [SubscriptionController::class, 'current']);
+        Route::post('/subscribe', [SubscriptionController::class, 'subscribe']);
+        Route::post('/cancel', [SubscriptionController::class, 'cancel']);
+        Route::post('/stripe/checkout', [SubscriptionController::class, 'createStripeCheckout']);
+        Route::post('/stripe/verify', [SubscriptionController::class, 'verifyStripeSession']);
+    });
+});
+
 Route::prefix('patient')
     ->middleware(['auth:sanctum', 'role:patient'])
     ->group(function () {
@@ -132,7 +146,7 @@ Route::prefix('patient')
 
         Route::get('/weight-logs', [PatientLogController::class, 'weightIndex']);
         Route::post('/weight-logs', [PatientLogController::class, 'storeWeight']);
-
+        Route::post('/pin', [LoginController::class, 'setKidPin']);
         Route::prefix('gamification')->group(function () {
             Route::get('/', [KidsGamificationController::class, 'show']);
             Route::post('/claim/{xpTransaction}', [KidsGamificationController::class, 'claimGift']);

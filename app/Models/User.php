@@ -52,10 +52,11 @@ class User extends Authenticatable
         return $this->hasMany(Subscription::class);
     }
 
+
     public function activeSubscription()
     {
         return $this->hasOne(Subscription::class)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'cancelled'])
             ->whereDate('to_date', '>=', now()->toDateString())
             ->latestOfMany('to_date');
     }

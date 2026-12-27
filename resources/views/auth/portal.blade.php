@@ -91,7 +91,7 @@
             </a>
         </div>
 
-        <a href="{{ route('admin.login') }}"
+        <a href="{{ route('admin.ui.login') }}"
            class="mt-7 text-sm font-bold text-indigo-600 transition hover:text-indigo-800 hover:underline">
             I am a Tawazun Admin
         </a>
