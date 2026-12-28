@@ -112,53 +112,93 @@
             </div>
         </div>
 
-        <div id="tab-ai" class="tab-panel hidden grid gap-6 lg:grid-cols-2">
-            <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <h3 class="text-base font-extrabold text-slate-900">AI Meal Analyzer</h3>
-                <p class="mt-1 text-xs text-slate-500">Check a meal first, then confirm to log it for your child.</p>
 
-                <form id="aiMealForm" class="mt-4 space-y-3.5">
-                    <div class="grid grid-cols-2 gap-3">
-                        <select name="meal_type" required class="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
-                            <option value="breakfast">Breakfast</option>
-                            <option value="lunch">Lunch</option>
-                            <option value="dinner">Dinner</option>
-                            <option value="snack">Snack</option>
-                        </select>
-                        <select name="language" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
-                            <option value="ar">Arabic</option>
-                            <option value="en">English</option>
-                        </select>
+        <div id="tab-ai" class="tab-panel hidden space-y-6">
+            <div class="rounded-3xl border border-indigo-200/80 bg-white p-6 shadow-sm">
+                <div class="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 md:flex-row md:items-center">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-base font-extrabold text-slate-900">End-of-Day AI Report &amp; Smart Alerts</h3>
+                            <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-extrabold text-indigo-700">Family Care</span>
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">Review everything your child did today across glucose checks, meals, insulin doses, and safety alerts.</p>
                     </div>
 
-                    <textarea name="food_text" rows="2" placeholder="e.g. Grilled chicken sandwich with apple juice"
-                        class="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium outline-none focus:border-indigo-500"></textarea>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="dailySummaryDate" type="date"
+                            value="{{ now()->toDateString() }}"
+                            max="{{ now()->toDateString() }}"
+                            class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-indigo-500">
+                        <button id="dailySummaryBtn" type="button"
+                            class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60">
+                            Generate End-of-Day Report
+                        </button>
+                    </div>
+                </div>
 
-                    <input name="image" type="file" accept=".jpg,.jpeg,.png,.webp"
-                        class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:font-bold file:text-indigo-700">
+                <div id="dailySummaryUpgradeBox" class="mt-4 hidden rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                    <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <p id="dailySummaryUpgradeText" class="text-xs font-bold text-amber-900"></p>
+                        <a href="{{ route('guardian.plans') }}"
+                            class="inline-flex shrink-0 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700">
+                            Upgrade to Family Care →
+                        </a>
+                    </div>
+                </div>
 
-                    <button id="aiMealBtn" type="submit"
-                        class="w-full rounded-xl bg-indigo-600 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-indigo-700">
-                        Check Meal with AI
-                    </button>
-                </form>
-
-                <div id="aiMealResult" class="mt-4 hidden rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-xs text-slate-700"></div>
+                <div id="dailySummaryResult" class="mt-4 rounded-2xl bg-slate-50 p-5 text-xs leading-relaxed text-slate-600">
+                    Pick a date and click <strong>Generate End-of-Day Report</strong> to get today's AI summary and smart parent alerts.
+                </div>
             </div>
 
-            <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h3 class="text-base font-extrabold text-slate-900">Weekly AI Summary</h3>
-                        <p class="mt-1 text-xs text-slate-500">Get a 7-day pediatric trend digest for your child.</p>
-                    </div>
-                    <button id="weeklySummaryBtn" type="button"
-                        class="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-700">
-                        Generate
-                    </button>
+            <div class="grid gap-6 lg:grid-cols-2">
+                <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                    <h3 class="text-base font-extrabold text-slate-900">AI Meal Analyzer</h3>
+                    <p class="mt-1 text-xs text-slate-500">Check a meal first, then confirm to log it for your child.</p>
+
+                    <form id="aiMealForm" class="mt-4 space-y-3.5">
+                        <div class="grid grid-cols-2 gap-3">
+                            <select name="meal_type" required class="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
+                                <option value="breakfast">Breakfast</option>
+                                <option value="lunch">Lunch</option>
+                                <option value="dinner">Dinner</option>
+                                <option value="snack">Snack</option>
+                            </select>
+                            <select name="language" class="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium outline-none focus:border-indigo-500">
+                                <option value="en" selected>English</option>
+                                <option value="ar">Arabic</option>
+                            </select>
+                        </div>
+
+                        <textarea name="food_text" rows="2" placeholder="e.g. Grilled chicken sandwich with apple juice"
+                            class="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium outline-none focus:border-indigo-500"></textarea>
+
+                        <input name="image" type="file" accept=".jpg,.jpeg,.png,.webp"
+                            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:font-bold file:text-indigo-700">
+
+                        <button id="aiMealBtn" type="submit"
+                            class="w-full rounded-xl bg-indigo-600 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-indigo-700">
+                            Check Meal with AI
+                        </button>
+                    </form>
+
+                    <div id="aiMealResult" class="mt-4 hidden rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-xs text-slate-700"></div>
                 </div>
-                <div id="weeklySummaryResult" class="mt-4 rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
-                    Click "Generate" to analyze the past 7 days of readings and meals.
+
+                <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-base font-extrabold text-slate-900">Weekly AI Summary</h3>
+                            <p class="mt-1 text-xs text-slate-500">Get a 7-day pediatric trend digest for your child.</p>
+                        </div>
+                        <button id="weeklySummaryBtn" type="button"
+                            class="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-cyan-700">
+                            Generate
+                        </button>
+                    </div>
+                    <div id="weeklySummaryResult" class="mt-4 rounded-2xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
+                        Click "Generate" to analyze the past 7 days of readings and meals.
+                    </div>
                 </div>
             </div>
         </div>

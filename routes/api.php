@@ -191,6 +191,9 @@ Route::prefix('ai')
 
         Route::get('/guardian/dependents/{patient}/weekly-summary', [AiController::class, 'guardianWeeklySummary'])
             ->middleware('role:guardian');
+
+        Route::get('/guardian/dependents/{patient}/daily-summary', [AiController::class, 'guardianDailySummary'])
+            ->middleware('role:guardian');
     });
 
 Route::get('/avatars/{filename}', [KidsGamificationController::class, 'serveAvatar']);

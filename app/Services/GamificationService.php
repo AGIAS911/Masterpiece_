@@ -148,4 +148,45 @@ class GamificationService
             ];
         });
     }
+
+
+    public function deductSilently(
+        \App\Models\Patient $patient,
+        int $guardianUserId,
+        int $points,
+        ?int $sourceId = null
+    ): array {
+        $deduct = abs($points);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($patient, $guardianUserId, $deduct, $sourceId) {
+            $profile = \App\Models\KidsGamification::firstOrCreate(
+                ['patient_id' => $patient->id],
+                ['total_xp' => 0, 'current_level' => 1, 'unlocked_items' => []]
+            );
+
+            $newXp = max(0, (int) $profile->total_xp - $deduct);
+            $newLevel = max(1, (int) floor($newXp / 100) + 1);
+
+            $profile->update([
+                'total_xp' => $newXp,
+                'current_level' => $newLevel,
+            ]);
+
+            \App\Models\XpTransaction::create([
+                'patient_id' => $patient->id,
+                'awarded_by_user_id' => $guardianUserId,
+                'source_type' => 'guardian_deduction',
+                'source_id' => $sourceId,
+                'points' => -$deduct,
+                'message' => null,
+                'is_claimed' => true,
+            ]);
+
+            return [
+                'points_deducted' => $deduct,
+                'total_xp' => $newXp,
+                'current_level' => $newLevel,
+            ];
+        });
+    }
 }

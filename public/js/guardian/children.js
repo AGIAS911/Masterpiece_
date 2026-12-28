@@ -68,9 +68,8 @@
             const lvl = c.gamification?.current_level ?? 1;
             return `
                 <button type="button" onclick="selectChildById(${c.id})"
-                    class="flex items-center justify-between rounded-2xl border p-4 text-left transition ${
-                        isSelected ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200' : 'border-slate-200 bg-white hover:border-indigo-300'
-                    }">
+                    class="flex items-center justify-between rounded-2xl border p-4 text-left transition ${isSelected ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200' : 'border-slate-200 bg-white hover:border-indigo-300'
+                }">
                     <div>
                         <p class="font-extrabold text-slate-900">${escapeHtml(c.user?.name || 'Child')}</p>
                         <p class="mt-0.5 font-mono text-xs font-bold text-indigo-600">${escapeHtml(c.login_code)}</p>
@@ -101,6 +100,11 @@
         loadOverview();
         loadLogs(activeLogType);
         loadAppointments();
+        const dailyBox = document.getElementById('dailySummaryResult');
+        if (dailyBox) {
+            dailyBox.innerHTML = 'Pick a date and click <strong>Generate End-of-Day Report</strong> to get today\'s AI summary and smart parent alerts.';
+        }
+        document.getElementById('dailySummaryUpgradeBox')?.classList.add('hidden');
     };
 
     const loadOverview = async () => {
@@ -409,6 +413,121 @@
         } finally {
             btn.disabled = false;
             btn.textContent = 'Check Meal with AI';
+        }
+    });
+
+
+    document.getElementById('dailySummaryBtn')?.addEventListener('click', async () => {
+        if (!activeChild) return;
+
+        const btn = document.getElementById('dailySummaryBtn');
+        const box = document.getElementById('dailySummaryResult');
+        const upgradeBox = document.getElementById('dailySummaryUpgradeBox');
+        const upgradeText = document.getElementById('dailySummaryUpgradeText');
+        const date = document.getElementById('dailySummaryDate')?.value || '';
+
+        upgradeBox?.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Generating...';
+        box.innerHTML = '<p class="text-xs font-semibold text-slate-500">Analyzing today\'s glucose checks, meals, insulin doses, and alerts...</p>';
+
+        try {
+            const qs = new URLSearchParams({ date }).toString();
+            const res = await api(`/api/ai/guardian/dependents/${activeChild.id}/daily-summary?${qs}`);
+
+            const m = res.metrics || {};
+            const report = res.report || {};
+            const alerts = Array.isArray(res.alerts) ? res.alerts : [];
+
+            const statusBadge = report.overall_status === 'attention'
+                ? { text: 'Needs Attention', cls: 'bg-rose-100 text-rose-700' }
+                : report.overall_status === 'watch'
+                    ? { text: 'Keep Watching', cls: 'bg-amber-100 text-amber-800' }
+                    : { text: 'Great Day', cls: 'bg-emerald-100 text-emerald-700' };
+
+            const alertStyle = (severity) => {
+                if (severity === 'critical') return 'border-rose-200 bg-rose-50 text-rose-800';
+                if (severity === 'warning') return 'border-amber-200 bg-amber-50 text-amber-900';
+                if (severity === 'positive') return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+                return 'border-indigo-200 bg-indigo-50 text-indigo-800';
+            };
+
+            const alertsHtml = alerts.length
+                ? `<div class="space-y-2">
+                    ${alerts.map((al) => `
+                        <div class="rounded-2xl border p-3 ${alertStyle(al.severity)}">
+                            <p class="text-xs font-extrabold">${escapeHtml(al.title)}</p>
+                            <p class="mt-0.5 text-xs font-medium">${escapeHtml(al.message)}</p>
+                        </div>`).join('')}
+                   </div>`
+                : '';
+
+            const renderBulletSection = (title, items, accent) => {
+                if (!Array.isArray(items) || !items.length) return '';
+                return `
+                    <div class="rounded-2xl border border-slate-200/80 bg-white p-4">
+                        <p class="text-xs font-extrabold ${accent}">${title}</p>
+                        <ul class="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                            ${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}
+                        </ul>
+                    </div>`;
+            };
+
+            box.innerHTML = `
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p class="text-sm font-extrabold text-slate-900">${escapeHtml(report.headline || res.child_name || 'Daily Summary')}</p>
+                            <p class="text-[11px] font-semibold text-slate-500">${escapeHtml(res.date || date)}</p>
+                        </div>
+                        <span class="rounded-full px-3 py-1 text-[11px] font-extrabold ${statusBadge.cls}">${statusBadge.text}</span>
+                    </div>
+
+                    <div class="grid gap-2.5 sm:grid-cols-4">
+                        <div class="rounded-2xl bg-white p-3 text-center">
+                            <p class="text-[11px] font-bold text-slate-500">Avg Glucose</p>
+                            <p class="mt-0.5 text-sm font-extrabold text-indigo-700">${m.glucose_avg ?? '—'} <span class="text-[10px] font-semibold text-slate-400">mg/dL</span></p>
+                        </div>
+                        <div class="rounded-2xl bg-white p-3 text-center">
+                            <p class="text-[11px] font-bold text-slate-500">Meals / Carbs</p>
+                            <p class="mt-0.5 text-sm font-extrabold text-slate-900">${m.meals_count ?? 0} · ${m.total_carbs ?? 0}g</p>
+                        </div>
+                        <div class="rounded-2xl bg-white p-3 text-center">
+                            <p class="text-[11px] font-bold text-slate-500">Insulin</p>
+                            <p class="mt-0.5 text-sm font-extrabold text-cyan-700">${m.insulin_count ?? 0} · ${m.total_insulin_units ?? 0}u</p>
+                        </div>
+                        <div class="rounded-2xl bg-white p-3 text-center">
+                            <p class="text-[11px] font-bold text-slate-500">XP Today</p>
+                            <p class="mt-0.5 text-sm font-extrabold text-amber-600">+${m.xp_earned_today ?? 0} XP</p>
+                        </div>
+                    </div>
+
+                    ${alertsHtml}
+
+                    ${report.day_recap ? `
+                        <div class="rounded-2xl border border-indigo-100 bg-white p-4">
+                            <p class="text-xs font-extrabold text-indigo-700">Day Recap</p>
+                            <p class="mt-1 text-xs leading-relaxed text-slate-700">${escapeHtml(report.day_recap)}</p>
+                        </div>` : ''}
+
+                    <div class="grid gap-3 md:grid-cols-3">
+                        ${renderBulletSection('Highlights', report.highlights, 'text-emerald-700')}
+                        ${renderBulletSection('Alerts Explained', report.alerts_explained, 'text-amber-700')}
+                        ${renderBulletSection('Tips for Tomorrow', report.tomorrow_tips, 'text-indigo-700')}
+                    </div>
+                </div>`;
+        } catch (err) {
+            if (err.status === 403 && err.data?.upgrade_required) {
+                if (upgradeText) upgradeText.textContent = err.message;
+                upgradeBox?.classList.remove('hidden');
+                box.innerHTML = '<p class="text-xs font-semibold text-slate-500">This feature is unlocked with the Family Care plan.</p>';
+            } else {
+                box.innerHTML = `<p class="text-xs font-bold text-rose-600">${escapeHtml(err.message)}</p>`;
+                showToast(err.message, true);
+            }
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Generate End-of-Day Report';
         }
     });
 

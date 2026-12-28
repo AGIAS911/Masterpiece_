@@ -616,13 +616,275 @@ class AiController extends Controller
         return $dna;
     }
 
+
+    public function guardianDailySummary(Request $request, Patient $patient): JsonResponse
+    {
+        $user = $request->user();
+
+        if ((int) $patient->guardian_id !== (int) $user->id) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        if (! $this->hasFamilyCareAccess($user)) {
+            return response()->json([
+                'message' => 'End-of-Day AI Summary & Smart Alerts require an active Family Care subscription.',
+                'upgrade_required' => true,
+                'feature' => 'daily_ai_summary',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'date' => ['nullable', 'date', 'before_or_equal:today'],
+        ]);
+
+        $date = $validated['date'] ?? now()->toDateString();
+
+        $patient->loadMissing('user:id,name');
+
+        $snapshot = $this->collectDailySnapshot($patient, $date);
+        $alerts = $this->buildDailyAlerts($patient, $snapshot);
+
+        try {
+            $report = $this->ai->generateGuardianDailySummary($patient, $snapshot, $alerts);
+        } catch (Throwable $e) {
+            return response()->json([
+                'message' => 'Failed to generate End-of-Day AI summary.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 502);
+        }
+
+        return response()->json([
+            'patient_id' => $patient->id,
+            'child_name' => $patient->user?->name ?? 'Child',
+            'date' => $date,
+            'metrics' => $snapshot['totals'],
+            'alerts' => $alerts,
+            'report' => $report,
+        ]);
+    }
+
+    public function guardianWeeklySummary(Request $request, Patient $patient): JsonResponse
+    {
+        $user = $request->user();
+
+        if ((int) $patient->guardian_id !== (int) $user->id) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        if (! $this->hasFamilyCareAccess($user)) {
+            return response()->json([
+                'message' => 'Weekly AI Summary requires an active Family Care subscription.',
+                'upgrade_required' => true,
+                'feature' => 'weekly_summary',
+            ], 403);
+        }
+
+        $stats = $this->collectPatientStats($patient, 7);
+
+        try {
+            $summary = $this->ai->generateGuardianWeeklySummary($patient, $stats, 'en');
+        } catch (Throwable $e) {
+            return response()->json([
+                'message' => 'Failed to generate weekly AI summary.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 502);
+        }
+
+        return response()->json([
+            'patient_id' => $patient->id,
+            'period_days' => 7,
+            'metrics' => $stats,
+            'summary' => $summary,
+        ]);
+    }
+
+    private function hasFamilyCareAccess(User $user): bool
+    {
+        if (
+            $this->gate->hasFeature($user, 'daily_ai_summary')
+            || $this->gate->hasFeature($user, 'weekly_summary')
+            || $this->gate->hasFeature($user, 'ai_summary')
+        ) {
+            return true;
+        }
+
+        $active = $user->activeSubscription()->with('plan')->first();
+
+        return $active !== null && (float) ($active->plan?->price ?? 0) > 0;
+    }
+
+    private function collectDailySnapshot(Patient $patient, string $date): array
+    {
+        $glucose = $patient->glucoseLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->whereDate('logged_date', $date)
+            ->orderBy('logged_time')
+            ->get();
+
+        $meals = $patient->mealLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->whereDate('logged_date', $date)
+            ->orderBy('logged_time')
+            ->get();
+
+        $insulin = $patient->insulinLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->whereDate('logged_date', $date)
+            ->orderBy('logged_time')
+            ->get();
+
+        $pendingCount = $glucose->where('verification_status', 'pending')->count()
+            + $meals->where('verification_status', 'pending')->count()
+            + $insulin->where('verification_status', 'pending')->count();
+
+        $xpEarnedToday = (int) $patient->xpTransactions()
+            ->whereDate('created_at', $date)
+            ->where('points', '>', 0)
+            ->sum('points');
+
+        $inRangeCount = $glucose->filter(fn($g) => $g->reading_value >= 70 && $g->reading_value <= 180)->count();
+
+        return [
+            'date' => $date,
+            'totals' => [
+                'glucose_count' => $glucose->count(),
+                'glucose_avg' => $glucose->count() ? round((float) $glucose->avg('reading_value'), 1) : null,
+                'glucose_min' => $glucose->count() ? (float) $glucose->min('reading_value') : null,
+                'glucose_max' => $glucose->count() ? (float) $glucose->max('reading_value') : null,
+                'in_range_count' => $inRangeCount,
+                'hypo_count' => $glucose->where('reading_value', '<', 70)->count(),
+                'elevated_count' => $glucose->filter(fn($g) => $g->reading_value > 180 && $g->reading_value <= 250)->count(),
+                'hyper_count' => $glucose->where('reading_value', '>', 250)->count(),
+                'meals_count' => $meals->count(),
+                'total_calories' => (int) $meals->sum('calories'),
+                'total_carbs' => round((float) $meals->sum('carbs_grams'), 1),
+                'total_sugar' => round((float) $meals->sum('sugar_grams'), 1),
+                'insulin_count' => $insulin->count(),
+                'total_insulin_units' => round((float) $insulin->sum('units'), 1),
+                'basal_logged' => $insulin->where('insulin_type', 'basal')->isNotEmpty(),
+                'pending_verifications' => $pendingCount,
+                'xp_earned_today' => $xpEarnedToday,
+            ],
+            'glucose_entries' => $glucose->map(fn($g) => [
+                'value' => $g->reading_value,
+                'when' => $g->measurement_time,
+                'time' => substr((string) $g->logged_time, 0, 5),
+                'status' => $g->verification_status,
+            ])->values()->all(),
+            'meal_entries' => $meals->map(fn($m) => [
+                'meal_type' => $m->meal_type,
+                'food_name' => $m->food_name,
+                'calories' => $m->calories,
+                'carbs_grams' => $m->carbs_grams,
+                'sugar_grams' => $m->sugar_grams,
+                'time' => substr((string) $m->logged_time, 0, 5),
+            ])->values()->all(),
+            'insulin_entries' => $insulin->map(fn($i) => [
+                'type' => $i->insulin_type,
+                'units' => $i->units,
+                'time' => substr((string) $i->logged_time, 0, 5),
+                'notes' => $i->notes,
+            ])->values()->all(),
+        ];
+    }
+
+    private function buildDailyAlerts(Patient $patient, array $snapshot): array
+    {
+        $t = $snapshot['totals'];
+        $alerts = [];
+
+        if ($t['hypo_count'] > 0) {
+            $alerts[] = [
+                'severity' => 'critical',
+                'code' => 'hypoglycemia',
+                'title' => 'Low Blood Sugar Alert (< 70 mg/dL)',
+                'message' => "{$t['hypo_count']} low reading(s) logged today (lowest: {$t['glucose_min']} mg/dL). Monitor closely and check with your doctor if this repeats.",
+            ];
+        }
+
+        if ($t['hyper_count'] > 0) {
+            $alerts[] = [
+                'severity' => 'critical',
+                'code' => 'hyperglycemia',
+                'title' => 'High Blood Sugar Alert (> 250 mg/dL)',
+                'message' => "{$t['hyper_count']} critical high reading(s) logged today (highest: {$t['glucose_max']} mg/dL). Review meals and follow your doctor's action plan.",
+            ];
+        } elseif ($t['elevated_count'] > 0) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'elevated_glucose',
+                'title' => 'Elevated Glucose Readings',
+                'message' => "{$t['elevated_count']} reading(s) were between 181 and 250 mg/dL today (average {$t['glucose_avg']} mg/dL).",
+            ];
+        }
+
+        if ($t['glucose_count'] === 0) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'missing_glucose',
+                'title' => 'No Glucose Checks Logged Today',
+                'message' => 'No blood glucose readings have been logged for this date yet.',
+            ];
+        }
+
+        if (in_array($patient->insulin_regimen, ['basal_only', 'basal_bolus'], true) && ! $t['basal_logged']) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'missing_basal',
+                'title' => 'Basal Insulin Not Logged',
+                'message' => 'This child’s active regimen includes daily basal insulin, and none is logged for this date yet.',
+            ];
+        }
+
+        if ($patient->daily_carb_goal && $t['total_carbs'] > $patient->daily_carb_goal) {
+            $over = round($t['total_carbs'] - $patient->daily_carb_goal, 1);
+            $alerts[] = [
+                'severity' => 'warning',
+                'code' => 'carb_goal_exceeded',
+                'title' => 'Daily Carb Goal Exceeded',
+                'message' => "Total carbs reached {$t['total_carbs']}g, exceeding the {$patient->daily_carb_goal}g goal by {$over}g.",
+            ];
+        }
+
+        if ($t['pending_verifications'] > 0) {
+            $alerts[] = [
+                'severity' => 'info',
+                'code' => 'pending_verifications',
+                'title' => 'Logs Waiting for Parent Verification',
+                'message' => "{$t['pending_verifications']} log(s) entered by your child today are still waiting for your confirmation.",
+            ];
+        }
+
+        if (empty($alerts) && $t['glucose_count'] > 0) {
+            $alerts[] = [
+                'severity' => 'positive',
+                'code' => 'steady_day',
+                'title' => 'Great, Balanced Day',
+                'message' => "All {$t['glucose_count']} glucose readings stayed in range today with an average of {$t['glucose_avg']} mg/dL.",
+            ];
+        }
+
+        return $alerts;
+    }
+
     private function collectPatientStats(Patient $patient, int $days): array
     {
         $since = now()->subDays($days)->toDateString();
 
-        $glucose = $patient->glucoseLogs()->where('logged_date', '>=', $since)->get();
-        $meals = $patient->mealLogs()->where('logged_date', '>=', $since)->get();
-        $insulin = $patient->insulinLogs()->where('logged_date', '>=', $since)->get();
+        $glucose = $patient->glucoseLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->where('logged_date', '>=', $since)
+            ->get();
+
+        $meals = $patient->mealLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->where('logged_date', '>=', $since)
+            ->get();
+
+        $insulin = $patient->insulinLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->where('logged_date', '>=', $since)
+            ->get();
 
         return [
             'glucose_count' => $glucose->count(),

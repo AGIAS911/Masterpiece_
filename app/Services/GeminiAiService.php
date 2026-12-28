@@ -10,21 +10,20 @@ use Throwable;
 
 class GeminiAiService
 {
-
     public function analyzeMeal(
         Patient $patient,
         string $mealType,
         ?string $foodText = null,
         ?string $imageBase64 = null,
         ?string $mimeType = null,
-        string $language = 'ar'
+        string $language = 'en'
     ): array {
         $isKid = $patient->ui_mode === 'kids';
         $tone = $isKid
             ? 'warm, playful, encouraging, very simple words suitable for a child (max 2 short sentences)'
             : 'clear, supportive, practical clinical nutrition advice (max 3 sentences)';
 
-        $langName = $language === 'en' ? 'English' : 'Arabic (simple Jordanian/modern standard)';
+        $langName = $language === 'ar' ? 'Arabic (simple Jordanian/modern standard)' : 'English';
 
         $prompt = implode("\n", [
             'You are a strict nutrition assistant inside a diabetes and weight management app called Tawazun.',
@@ -75,9 +74,9 @@ class GeminiAiService
         return $this->requestJson($prompt);
     }
 
-    public function generateGuardianWeeklySummary(Patient $patient, array $stats, string $language = 'ar'): array
+    public function generateGuardianWeeklySummary(Patient $patient, array $stats, string $language = 'en'): array
     {
-        $langName = $language === 'en' ? 'English' : 'Arabic (warm and easy for parents)';
+        $langName = $language === 'ar' ? 'Arabic (warm and easy for parents)' : 'English';
         $statsJson = json_encode($stats, JSON_UNESCAPED_UNICODE);
 
         $prompt = implode("\n", [
@@ -92,6 +91,37 @@ class GeminiAiService
             'Last 7 days metrics: ' . $statsJson,
             "Respond in {$langName}. Return ONLY valid JSON with this exact schema:",
             '{"summary": "string", "highlights": ["string"], "watch_outs": ["string"], "actionable_tips": ["string"]}',
+        ]);
+
+        return $this->requestJson($prompt);
+    }
+
+    public function generateGuardianDailySummary(
+        Patient $patient,
+        array $snapshot,
+        array $alerts
+    ): array {
+        $payload = json_encode([
+            'child_name' => $patient->user?->name ?? 'Child',
+            'diabetes_type' => $patient->diabetes_type,
+            'insulin_regimen' => $patient->insulin_regimen,
+            'target_glucose' => $patient->target_glucose ?? 110,
+            'daily_carb_goal' => $patient->daily_carb_goal,
+            'daily_calorie_goal' => $patient->daily_calorie_goal,
+            'snapshot' => $snapshot,
+            'detected_alerts' => $alerts,
+        ], JSON_UNESCAPED_UNICODE);
+
+        $prompt = implode("\n", [
+            'You are a caring pediatric diabetes assistant writing an End-of-Day report for a parent inside the Tawazun app.',
+            'Summarize what the child did today across blood glucose checks, meals/carbs, insulin doses, and daily progress.',
+            'Highlight any safety alerts gently and clearly. Never diagnose or instruct insulin dose changes; advise consulting their doctor for dose adjustments.',
+            'If there are zero logs today, kindly state that nothing was logged yet and suggest a friendly reminder for tomorrow.',
+            'Daily data: ' . $payload,
+            'Respond strictly in clear, warm English.',
+            'overall_status MUST be one of: "great", "watch", "attention".',
+            'Return ONLY a single valid JSON object with this exact schema and no markdown:',
+            '{"headline":"string","overall_status":"great","day_recap":"string","highlights":["string"],"alerts_explained":["string"],"tomorrow_tips":["string"]}',
         ]);
 
         return $this->requestJson($prompt);
@@ -140,7 +170,6 @@ class GeminiAiService
         $lastStatus = 503;
 
         if ($apiKey) {
-            // 1. Primary (fast for both text & images): generateContent with gemini-3.5-flash-lite
             $parts = [['text' => $prompt]];
             if ($hasImage) {
                 $parts[] = [
@@ -195,7 +224,6 @@ class GeminiAiService
                 }
             }
 
-            // 2. Fallback: Interactions API (/v1beta/interactions)
             if (! in_array($lastStatus, [401, 403], true)) {
                 $interactionModels = array_values(array_unique(array_filter([
                     'gemini-3.5-flash-lite',
@@ -229,7 +257,6 @@ class GeminiAiService
             $lastError = 'GEMINI_API_KEY is not configured in .env.';
         }
 
-        // 3. Local Ollama fallback for text-only requests
         if (! $hasImage) {
             $ollamaResult = $this->requestJsonFromOllama($prompt);
             if (is_array($ollamaResult)) {
@@ -363,7 +390,7 @@ class GeminiAiService
                     'stream' => false,
                     'options' => [
                         'temperature' => 0.3,
-                        'num_predict' => 220,
+                        'num_predict' => 450,
                     ],
                     'messages' => [
                         ['role' => 'user', 'content' => $prompt],
@@ -398,48 +425,5 @@ class GeminiAiService
         }
 
         return null;
-    }
-
-
-
-
-    public function deductSilently(
-        \App\Models\Patient $patient,
-        int $guardianUserId,
-        int $points,
-        ?int $sourceId = null
-    ): array {
-        $deduct = abs($points);
-
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($patient, $guardianUserId, $deduct, $sourceId) {
-            $profile = \App\Models\KidsGamification::firstOrCreate(
-                ['patient_id' => $patient->id],
-                ['total_xp' => 0, 'current_level' => 1, 'unlocked_items' => []]
-            );
-
-            $newXp = max(0, (int) $profile->total_xp - $deduct);
-            $newLevel = max(1, (int) floor($newXp / 100) + 1);
-
-            $profile->update([
-                'total_xp' => $newXp,
-                'current_level' => $newLevel,
-            ]);
-
-            \App\Models\XpTransaction::create([
-                'patient_id' => $patient->id,
-                'awarded_by_user_id' => $guardianUserId,
-                'source_type' => 'guardian_deduction',
-                'source_id' => $sourceId,
-                'points' => -$deduct,
-                'message' => null,
-                'is_claimed' => true,
-            ]);
-
-            return [
-                'points_deducted' => $deduct,
-                'total_xp' => $newXp,
-                'current_level' => $newLevel,
-            ];
-        });
     }
 }
