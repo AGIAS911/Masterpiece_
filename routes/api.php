@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Guardian\GuardianVerificationController;
 use App\Http\Controllers\Api\Guardian\GuardianCareSubscriptionController;
+use App\Http\Controllers\Api\Doctor\DoctorCareSubscriptionController;
 
 Route::prefix('auth')->group(function () {
     Route::post('/register/guardian', [RegisterController::class, 'registerGuardian']);
@@ -78,8 +79,11 @@ Route::prefix('guardian')
 
         Route::get('/verifications/pending', [GuardianVerificationController::class, 'pending']);
         Route::post('/verifications/{type}/{id}', [GuardianVerificationController::class, 'verify']);
+
         Route::get('/care-subscriptions', [GuardianCareSubscriptionController::class, 'index']);
         Route::post('/care-subscriptions', [GuardianCareSubscriptionController::class, 'store']);
+        Route::post('/care-subscriptions/stripe/verify', [GuardianCareSubscriptionController::class, 'verifyStripeSession']);
+        Route::post('/care-subscriptions/{careSubscription}/stripe/checkout', [GuardianCareSubscriptionController::class, 'createStripeCheckout']);
         Route::post('/care-subscriptions/{careSubscription}/cancel', [GuardianCareSubscriptionController::class, 'cancel']);
     });
 
@@ -90,6 +94,9 @@ Route::prefix('doctor')
         Route::put('/profile', [DoctorProfileController::class, 'update']);
 
         Route::middleware('doctor.approved')->group(function () {
+            Route::get('/care-requests', [DoctorCareSubscriptionController::class, 'index']);
+            Route::get('/care-requests/{careSubscription}/preview', [DoctorCareSubscriptionController::class, 'preview']);
+            Route::post('/care-requests/{careSubscription}/review', [DoctorCareSubscriptionController::class, 'review']);
             Route::get('/schedules', [DoctorScheduleController::class, 'index']);
             Route::post('/schedules', [DoctorScheduleController::class, 'store']);
             Route::put('/schedules/{schedule}', [DoctorScheduleController::class, 'update']);

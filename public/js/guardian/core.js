@@ -35,6 +35,11 @@
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 
+    const formatDoctorName = (name) => {
+        const clean = String(name || 'Specialist').trim().replace(/^dr\.?\s+/i, '');
+        return `Dr. ${clean}`;
+    };
+
     const api = async (url, options = {}) => {
         const headers = {
             'Accept': 'application/json',
@@ -66,6 +71,37 @@
         return data;
     };
 
+    const syncDoctorsNav = (subs = []) => {
+        const labelEl = document.getElementById('navDoctorsLabel');
+        const badgeEl = document.getElementById('navDoctorsBadge');
+        if (!labelEl) return;
+
+        const activeCount = subs.filter((s) => s.status === 'active').length;
+        const readyToPayCount = subs.filter((s) => s.status === 'approved_unpaid').length;
+
+        if (activeCount > 0 || readyToPayCount > 0) {
+            labelEl.textContent = activeCount > 1 ? 'My Doctors' : 'My Doctor';
+        } else {
+            labelEl.textContent = 'Find Doctors';
+        }
+
+        if (badgeEl) {
+            if (readyToPayCount > 0) {
+                badgeEl.textContent = String(readyToPayCount);
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+        }
+    };
+
+    const refreshDoctorsNav = async () => {
+        try {
+            const res = await api('/api/guardian/care-subscriptions');
+            syncDoctorsNav(res.care_subscriptions || []);
+        } catch {}
+    };
+
     document.getElementById('logoutBtn')?.addEventListener('click', async () => {
         try {
             await api('/api/auth/logout', { method: 'POST' });
@@ -80,6 +116,9 @@
         api,
         showToast,
         escapeHtml,
+        formatDoctorName,
+        syncDoctorsNav,
+        refreshDoctorsNav,
         urls: {
             dashboard: appEl?.dataset.dashboardUrl || '/guardian/dashboard',
             doctors: appEl?.dataset.doctorsUrl || '/guardian/doctors',
@@ -87,4 +126,6 @@
         },
         hooks: {},
     };
+
+    refreshDoctorsNav();
 })();

@@ -2,7 +2,7 @@
     const app = window.GuardianApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, urls } = app;
+    const { api, showToast, escapeHtml, formatDoctorName, syncDoctorsNav, urls } = app;
 
     let allDoctors = [];
     let dependents = [];
@@ -24,26 +24,123 @@
         expired: { label: 'Expired', cls: 'bg-slate-200 text-slate-600' },
     };
 
-    const renderCareSubscriptions = () => {
-        const list = document.getElementById('careSubsList');
-        if (!careSubscriptions.length) {
-            list.innerHTML = `<p class="rounded-2xl bg-slate-50 py-4 text-center text-xs font-semibold text-slate-400">
-                You haven't requested a monthly care subscription with any doctor yet.
+    window.switchDocTab = (tabName) => {
+        document.querySelectorAll('.doc-panel').forEach((p) => p.classList.add('hidden'));
+        document.getElementById(`doc-panel-${tabName}`)?.classList.remove('hidden');
+
+        document.querySelectorAll('.doc-tab-btn').forEach((b) => {
+            const active = b.dataset.docTab === tabName;
+            b.className = active
+                ? 'doc-tab-btn inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-indigo-700 shadow-sm'
+                : 'doc-tab-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:text-indigo-700';
+        });
+    };
+
+    document.querySelectorAll('.doc-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => window.switchDocTab(btn.dataset.docTab));
+    });
+
+    const renderMyDoctors = () => {
+        const list = document.getElementById('myDoctorsList');
+        const activeSubs = careSubscriptions.filter((s) => s.status === 'active');
+
+        const myBadge = document.getElementById('tabMyCount');
+        if (myBadge) {
+            myBadge.textContent = String(activeSubs.length);
+            myBadge.classList.toggle('hidden', activeSubs.length === 0);
+        }
+
+        const titleEl = document.getElementById('doctorsPageTitle');
+        if (titleEl) {
+            titleEl.textContent = activeSubs.length > 0 ? 'My Care Doctor' : 'Pediatric Specialists';
+        }
+
+        if (!activeSubs.length) {
+            list.innerHTML = `
+                <div class="col-span-full rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center">
+                    <p class="text-sm font-extrabold text-slate-700">No active doctor subscription yet</p>
+                    <p class="mt-1 text-xs text-slate-500">Check your Care Requests tab if a doctor approved your request, or browse specialists to start.</p>
+                    <div class="mt-4 flex justify-center gap-2">
+                        <button type="button" onclick="switchDocTab('requests')"
+                            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                            View Requests
+                        </button>
+                        <button type="button" onclick="switchDocTab('browse')"
+                            class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700">
+                            Browse Doctors
+                        </button>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        list.innerHTML = activeSubs.map((sub) => {
+            const doc = sub.doctor || {};
+            const kidsNames = (sub.patients || []).map((p) => p.user?.name || 'Child').join(', ');
+            const endsDate = sub.ends_at ? String(sub.ends_at).slice(0, 10) : '—';
+
+            return `
+                <div class="flex flex-col justify-between rounded-3xl border-2 border-emerald-200 bg-white p-6 shadow-sm">
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">Active Monthly Care</span>
+                                <h3 class="mt-2 text-lg font-extrabold text-slate-900">${escapeHtml(formatDoctorName(doc.user?.name))}</h3>
+                                <p class="text-xs font-bold text-indigo-600">${escapeHtml(doc.specialization || 'Pediatric Diabetes')}</p>
+                            </div>
+                            <span class="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700">${sub.final_amount} JOD / mo</span>
+                        </div>
+
+                        <div class="rounded-2xl bg-slate-50 p-3.5 text-xs space-y-1">
+                            <p class="font-semibold text-slate-600">Covered Children (${sub.children_count}): <span class="font-extrabold text-slate-900">${escapeHtml(kidsNames)}</span></p>
+                            <p class="font-semibold text-slate-600">Active Until: <span class="font-extrabold text-emerald-700">${escapeHtml(endsDate)}</span></p>
+                            ${doc.clinic_address ? `<p class="text-slate-500">Clinic: ${escapeHtml(doc.clinic_address)}</p>` : ''}
+                        </div>
+                    </div>
+
+                    <div class="mt-5 flex flex-wrap items-center gap-2">
+                        <a href="${urls.plans}"
+                            class="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-center text-xs font-extrabold text-white transition hover:bg-indigo-700">
+                            Manage Subscription
+                        </a>
+                        <button type="button" onclick="cancelCareSubscription(${sub.id}, 'active', this)"
+                            class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-extrabold text-rose-600 hover:bg-rose-100 disabled:opacity-60">
+                            Cancel Care
+                        </button>
+                    </div>
+                </div>`;
+        }).join('');
+    };
+
+    const renderCareRequests = () => {
+        const list = document.getElementById('careRequestsList');
+        const requestItems = careSubscriptions.filter((s) => s.status !== 'active');
+        const openCount = careSubscriptions.filter((s) => ['pending_review', 'approved_unpaid'].includes(s.status)).length;
+
+        const reqBadge = document.getElementById('tabReqCount');
+        if (reqBadge) {
+            reqBadge.textContent = String(openCount);
+            reqBadge.classList.toggle('hidden', openCount === 0);
+        }
+
+        if (!requestItems.length) {
+            list.innerHTML = `<p class="rounded-2xl bg-slate-50 py-6 text-center text-xs font-semibold text-slate-400">
+                No pending or past care requests.
             </p>`;
             return;
         }
 
-        list.innerHTML = careSubscriptions.map((sub) => {
+        list.innerHTML = requestItems.map((sub) => {
             const meta = STATUS_META[sub.status] || { label: sub.status, cls: 'bg-slate-100 text-slate-700' };
             const kidsNames = (sub.patients || []).map((p) => p.user?.name || 'Child').join(', ');
             const hasDiscount = Number(sub.discount_amount || 0) > 0;
-            const canCancel = ['pending_review', 'approved_unpaid', 'active'].includes(sub.status);
+            const canCancel = ['pending_review', 'approved_unpaid'].includes(sub.status);
 
             return `
                 <div class="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
-                            <p class="text-sm font-extrabold text-slate-900">Dr. ${escapeHtml(sub.doctor?.user?.name || 'Specialist')}</p>
+                            <p class="text-sm font-extrabold text-slate-900">${escapeHtml(formatDoctorName(sub.doctor?.user?.name))}</p>
                             <span class="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${meta.cls}">${meta.label}</span>
                         </div>
                         <p class="text-xs font-semibold text-slate-600">
@@ -55,7 +152,6 @@
                             ${hasDiscount ? `<span class="ml-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">-${sub.discount_amount} JOD Doctor Discount</span>` : ''}
                         </p>
                         ${sub.doctor_note ? `<p class="text-xs text-slate-500">Doctor note: ${escapeHtml(sub.doctor_note)}</p>` : ''}
-                        ${sub.ends_at && sub.status === 'active' ? `<p class="text-[11px] font-semibold text-emerald-700">Active until ${escapeHtml(String(sub.ends_at).slice(0, 10))}</p>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         ${sub.status === 'approved_unpaid' ? `
@@ -66,7 +162,7 @@
                         ${canCancel ? `
                             <button type="button" onclick="cancelCareSubscription(${sub.id}, '${sub.status}', this)"
                                 class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-extrabold text-rose-600 hover:bg-rose-100 disabled:opacity-60">
-                                ${sub.status === 'active' ? 'Cancel Subscription' : 'Cancel Request'}
+                                Cancel Request
                             </button>` : ''}
                     </div>
                 </div>`;
@@ -80,14 +176,20 @@
             return;
         }
 
+        const activeDoctorIds = new Set(
+            careSubscriptions.filter((s) => s.status === 'active').map((s) => s.doctor_id)
+        );
+
         grid.innerHTML = list.map((d) => {
             const fee = Number(d.monthly_care_fee || 0);
+            const isActiveDoc = activeDoctorIds.has(d.id);
+
             return `
                 <div class="flex flex-col justify-between rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:shadow-md">
                     <div>
                         <div class="flex items-start justify-between gap-2">
                             <div>
-                                <h3 class="text-base font-extrabold text-slate-900">Dr. ${escapeHtml(d.user?.name || 'Specialist')}</h3>
+                                <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(formatDoctorName(d.user?.name))}</h3>
                                 <p class="text-xs font-bold text-indigo-600">${escapeHtml(d.specialization || 'Pediatric Diabetes')}</p>
                             </div>
                             <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">${d.experience_years ?? 0} yrs</span>
@@ -100,6 +202,7 @@
                             <span class="rounded-lg bg-slate-100 px-2.5 py-1 capitalize text-slate-600">
                                 ${escapeHtml(String(d.consultation_mode || 'both').replace('_', ' '))}
                             </span>
+                            ${isActiveDoc ? '<span class="rounded-lg bg-emerald-100 px-2.5 py-1 text-emerald-700">Active Doctor</span>' : ''}
                         </div>
                     </div>
                     <button type="button" onclick="openDoctorProfile(${d.id})"
@@ -136,7 +239,7 @@
         const fee = Number(doc.monthly_care_fee || 0);
 
         document.getElementById('careDoctorId').value = doc.id;
-        document.getElementById('profileDocName').textContent = `Dr. ${doc.user?.name || 'Specialist'}`;
+        document.getElementById('profileDocName').textContent = formatDoctorName(doc.user?.name);
         document.getElementById('profileDocSpec').textContent = doc.specialization || 'Pediatric Diabetes';
         document.getElementById('profileDocExp').textContent = `${doc.experience_years ?? 0} years`;
         document.getElementById('profileDocMode').textContent = String(doc.consultation_mode || 'both').replace('_', ' ');
@@ -169,6 +272,26 @@
         toggleProfileModal(true);
     };
 
+    window.payCareSubscription = async (id, btnEl) => {
+        if (btnEl) {
+            btnEl.disabled = true;
+            btnEl.textContent = 'Redirecting to Stripe...';
+        }
+        try {
+            const res = await api(`/api/guardian/care-subscriptions/${id}/stripe/checkout`, {
+                method: 'POST',
+                body: JSON.stringify({ return_to: 'doctors' }),
+            });
+            window.location.href = res.checkout_url;
+        } catch (err) {
+            showToast(err.message, true);
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.textContent = 'Pay via Stripe';
+            }
+        }
+    };
+
     window.cancelCareSubscription = async (id, status, btnEl) => {
         const result = await Swal.fire({
             title: status === 'active' ? 'Cancel Doctor Subscription?' : 'Cancel Care Request?',
@@ -194,10 +317,6 @@
             showToast(err.message, true);
             if (btnEl) btnEl.disabled = false;
         }
-    };
-
-    window.payCareSubscription = async () => {
-        showToast('Stripe checkout for doctor care will be enabled in the next step.');
     };
 
     document.getElementById('closeProfileModalBtn').onclick = () => toggleProfileModal(false);
@@ -243,6 +362,7 @@
             toggleProfileModal(false);
             showToast(res.message || 'Care request sent!');
             await loadCareSubscriptions();
+            window.switchDocTab('requests');
         } catch (err) {
             errBox.textContent = err.message;
             errBox.classList.remove('hidden');
@@ -256,16 +376,51 @@
         try {
             const res = await api('/api/guardian/care-subscriptions');
             careSubscriptions = res.care_subscriptions || [];
-            renderCareSubscriptions();
+            syncDoctorsNav(careSubscriptions);
+            renderMyDoctors();
+            renderCareRequests();
+            renderDoctors(allDoctors);
         } catch (err) {
-            document.getElementById('careSubsList').innerHTML =
+            document.getElementById('careRequestsList').innerHTML =
                 `<p class="text-xs font-semibold text-rose-500">${escapeHtml(err.message)}</p>`;
         }
     };
 
     document.getElementById('refreshCareSubsBtn')?.addEventListener('click', loadCareSubscriptions);
 
+    const pickDefaultTab = () => {
+        const hasActive = careSubscriptions.some((s) => s.status === 'active');
+        const hasOpenReq = careSubscriptions.some((s) => ['approved_unpaid', 'pending_review'].includes(s.status));
+
+        if (hasActive) {
+            window.switchDocTab('my');
+        } else if (hasOpenReq) {
+            window.switchDocTab('requests');
+        } else {
+            window.switchDocTab('browse');
+        }
+    };
+
     const init = async () => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const careSessionId = urlParams.get('care_stripe_session_id');
+
+        if (careSessionId) {
+            try {
+                const verifyRes = await api('/api/guardian/care-subscriptions/stripe/verify', {
+                    method: 'POST',
+                    body: JSON.stringify({ session_id: careSessionId }),
+                });
+                showToast(verifyRes.message || 'Doctor care subscription activated!');
+            } catch (err) {
+                showToast(err.message, true);
+            }
+            window.history.replaceState({}, '', urls.doctors);
+        } else if (urlParams.get('care_stripe_canceled')) {
+            showToast('Doctor Stripe checkout was canceled.', true);
+            window.history.replaceState({}, '', urls.doctors);
+        }
+
         try {
             const [doctorsRes, depsRes, careRes] = await Promise.all([
                 api('/api/doctors'),
@@ -275,8 +430,12 @@
             allDoctors = doctorsRes.doctors || doctorsRes.data || [];
             dependents = depsRes.dependents || [];
             careSubscriptions = careRes.care_subscriptions || [];
+
+            syncDoctorsNav(careSubscriptions);
+            renderMyDoctors();
+            renderCareRequests();
             renderDoctors(allDoctors);
-            renderCareSubscriptions();
+            pickDefaultTab();
         } catch (err) {
             document.getElementById('doctorsGrid').innerHTML =
                 `<div class="col-span-full rounded-2xl bg-rose-50 p-4 text-xs font-bold text-rose-600">${escapeHtml(err.message)}</div>`;

@@ -5,7 +5,7 @@
 @section('guardian-content')
 <div class="space-y-6">
     <div class="rounded-3xl bg-gradient-to-r from-indigo-600 to-violet-700 p-6 text-white shadow-lg shadow-indigo-200/60">
-        <p class="text-xs font-bold uppercase tracking-wider text-indigo-200">Your Active Subscription</p>
+        <p class="text-xs font-bold uppercase tracking-wider text-indigo-200">Platform Family Subscription</p>
         <div class="mt-2 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
                 <h1 id="currentPlanName" class="text-2xl font-extrabold">Free Family Plan</h1>
@@ -14,6 +14,23 @@
             <span id="currentPlanBadge" class="inline-flex w-fit rounded-full bg-white/20 px-4 py-1.5 text-xs font-extrabold">Active</span>
         </div>
     </div>
+
+    <section class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-extrabold text-slate-900">Doctor Monthly Care Subscriptions</h2>
+                <p class="mt-0.5 text-xs font-medium text-slate-500">All monthly follow-up subscriptions with pediatric specialists, Stripe payments, and cancellations in one place.</p>
+            </div>
+            <a href="{{ route('guardian.doctors') }}"
+                class="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100">
+                Go to Doctors →
+            </a>
+        </div>
+
+        <div id="plansCareSubsList" class="mt-4 space-y-3">
+            <p class="rounded-2xl bg-slate-50 py-4 text-center text-xs font-semibold text-slate-400">Loading doctor subscriptions...</p>
+        </div>
+    </section>
 
     <div class="grid gap-6 md:grid-cols-2">
         <div class="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-7 shadow-sm">
@@ -25,8 +42,8 @@
                     <li>✓ 1 Diabetic Child Profile + Hero World</li>
                     <li>✓ 3 AI Meal Analyses per day</li>
                     <li>✓ Unlimited Glucose &amp; Insulin Logging</li>
-                    <li>✓ Doctor Directory &amp; Appointment Booking</li>
-                    <li class="text-slate-400">✕ Weekly AI Pediatric Summary</li>
+                    <li>✓ Pediatric Doctor Follow-up Directory</li>
+                    <li class="text-slate-400">✕ Daily &amp; Weekly AI Summaries &amp; Alerts</li>
                 </ul>
             </div>
             <button type="button" disabled
@@ -46,8 +63,8 @@
                 <ul class="mt-5 space-y-2.5 text-sm text-slate-700">
                     <li>✓ Up to <strong>5 Children</strong> under one Guardian account</li>
                     <li>✓ <strong>Unlimited</strong> AI Meal Vision &amp; Carb Estimates</li>
-                    <li>✓ Full <strong>Weekly AI Trend Summary</strong></li>
-                    <li>✓ Priority Doctor Booking &amp; CliQ Support</li>
+                    <li>✓ Full <strong>End-of-Day &amp; Weekly AI Summaries</strong></li>
+                    <li>✓ Smart Parent Alerts &amp; Multi-Child Care</li>
                     <li>✓ All Kids RPG World &amp; AR Workout Features</li>
                 </ul>
             </div>

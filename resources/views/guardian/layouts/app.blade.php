@@ -13,15 +13,19 @@
             <div class="flex items-center gap-4">
                 <a href="{{ route('landing') }}"><x-tawazun-logo size="sm" /></a>
 
+
                 <nav class="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
                     <a href="{{ route('guardian.dashboard') }}"
                         class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('guardian.dashboard') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
                         My Children
                     </a>
-                    <a href="{{ route('guardian.doctors') }}"
-                        class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('guardian.doctors') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
-                        Find Doctors
+
+                    <a id="navDoctorsLink" href="{{ route('guardian.doctors') }}"
+                        class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('guardian.doctors') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
+                        <span id="navDoctorsLabel">Find Doctors</span>
+                        <span id="navDoctorsBadge" class="hidden rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white"></span>
                     </a>
+
                     <a href="{{ route('guardian.plans') }}"
                         class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('guardian.plans') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
                         Subscriptions
