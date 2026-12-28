@@ -96,7 +96,7 @@
                         navBadge.classList.toggle('hidden', count <= 0);
                     }
                     return { approved, doctor, user: profileUser, quota: data.quota || {}, pendingRequestsCount: count };
-                } catch {}
+                } catch { }
             }
 
             return { approved, doctor, user: profileUser, quota: data.quota || {}, pendingRequestsCount: 0 };
@@ -106,7 +106,7 @@
     };
 
     document.getElementById('logoutBtn')?.addEventListener('click', async () => {
-        try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+        try { await api('/api/auth/logout', { method: 'POST' }); } catch { }
         localStorage.clear();
         window.location.href = '/portal';
     });
@@ -124,6 +124,7 @@
             appointments: appEl?.dataset.appointmentsUrl || '/doctor/appointments',
             schedule: appEl?.dataset.scheduleUrl || '/doctor/schedule',
             profile: appEl?.dataset.profileUrl || '/doctor/profile',
+            plans: appEl?.dataset.plansUrl || '/doctor/plans',
         },
     };
 })();

@@ -19,6 +19,7 @@ Route::prefix('doctor')->name('doctor.')->group(function () {
     Route::view('/appointments', 'doctor.appointments')->name('appointments');
     Route::view('/schedule', 'doctor.schedule')->name('schedule');
     Route::view('/profile', 'doctor.profile')->name('profile');
+    Route::view('/plans', 'doctor.plans')->name('plans');
 });
 
 Route::prefix('admin')->name('admin.ui.')->group(function () {

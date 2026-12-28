@@ -214,7 +214,7 @@ class SubscriptionController extends Controller
         Stripe::setApiKey($secret);
 
         $redirectBase = $user->primary_role === 'doctor'
-            ? url('/doctor/dashboard')
+            ? url('/doctor/plans')
             : url('/guardian/plans');
 
         $amountCents = max(100, (int) round((float) $plan->price * 140));

@@ -6,7 +6,7 @@
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('stripe_session_id') || params.get('stripe_canceled')) {
-        window.location.replace(urls.profile + window.location.search);
+        window.location.replace(urls.plans + window.location.search);
         return;
     }
 

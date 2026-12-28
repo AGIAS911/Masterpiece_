@@ -1,15 +1,23 @@
 @extends('doctor.layouts.app')
 
-@section('title', 'Profile & Plan — Tawazun')
+@section('title', 'Clinical Profile — Tawazun')
 
 @section('doctor-content')
-<div class="grid gap-6 lg:grid-cols-5">
-    <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-3">
-        <h2 class="text-lg font-extrabold text-slate-900">Doctor Clinical Profile</h2>
-        <p class="mt-0.5 text-xs text-slate-500">Set your fixed monthly care fee per child, consultation fees, clinic address, and bio.</p>
+<div class="mx-auto max-w-3xl">
+    <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+                <h1 class="text-xl font-extrabold text-slate-900">Doctor Clinical Profile</h1>
+                <p class="mt-0.5 text-xs text-slate-500">Set your fixed monthly care fee per child, consultation fees, clinic address, and bio.</p>
+            </div>
+            <a href="{{ route('doctor.plans') }}"
+                class="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100">
+                Manage Clinic Plan →
+            </a>
+        </div>
 
-        <form id="doctorProfileForm" class="mt-4 space-y-3.5">
-            <div class="grid gap-3 sm:grid-cols-2">
+        <form id="doctorProfileForm" class="mt-5 space-y-4">
+            <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Specialization</label>
                     <input name="specialization" id="profSpec" type="text" required
@@ -22,7 +30,7 @@
                 </div>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-indigo-700">Monthly Care Fee / Child (JOD) *</label>
                     <input name="monthly_care_fee" id="profMonthlyFee" type="number" step="0.5" min="0" required placeholder="e.g. 25"
@@ -38,7 +46,7 @@
                 </div>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-4 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Online Visit Fee (JOD)</label>
                     <input name="online_fee" id="profOnlineFee" type="number" step="0.5" min="0"
@@ -59,31 +67,17 @@
 
             <div>
                 <label class="mb-1 block text-xs font-bold text-slate-600">Bio</label>
-                <textarea name="bio" id="profBio" rows="3" placeholder="Brief clinical background..."
+                <textarea name="bio" id="profBio" rows="4" placeholder="Brief clinical background..."
                     class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"></textarea>
             </div>
 
-            <button id="saveProfileBtn" type="submit"
-                class="rounded-xl bg-indigo-600 px-6 py-2.5 text-xs font-extrabold text-white transition hover:bg-indigo-700">
-                Save Profile Changes
-            </button>
+            <div class="pt-2">
+                <button id="saveProfileBtn" type="submit"
+                    class="rounded-xl bg-indigo-600 px-6 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-indigo-700">
+                    Save Profile Changes
+                </button>
+            </div>
         </form>
-    </div>
-
-    <div class="space-y-4 lg:col-span-2">
-        <div class="rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-700 p-6 text-white shadow-lg shadow-indigo-200/60">
-            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">Doctor Plan Status</p>
-            <h3 id="docPlanName" class="mt-1 text-2xl font-extrabold">Loading...</h3>
-            <p id="docPlanMeta" class="mt-1 text-xs text-indigo-100">Checking subscription limits...</p>
-            <span id="docPlanBadge" class="mt-3 inline-flex rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold">—</span>
-        </div>
-
-        <div id="docPlansContainer" class="space-y-3"></div>
-
-        <button id="docCancelPlanBtn" type="button"
-            class="hidden w-full rounded-2xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-extrabold text-rose-600 transition hover:bg-rose-100">
-            Cancel Subscription (Keep access until end of month)
-        </button>
     </div>
 </div>
 @endsection

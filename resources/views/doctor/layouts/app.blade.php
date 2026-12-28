@@ -32,9 +32,14 @@
                         class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('doctor.schedule') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
                         Schedule
                     </a>
+
                     <a href="{{ route('doctor.profile') }}"
                         class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('doctor.profile') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
-                        Profile &amp; Plan
+                        Profile
+                    </a>
+                    <a href="{{ route('doctor.plans') }}"
+                        class="rounded-lg px-3.5 py-1.5 text-xs transition {{ request()->routeIs('doctor.plans') ? 'bg-white font-extrabold text-indigo-700 shadow-sm' : 'font-bold text-slate-600 hover:text-indigo-700' }}">
+                        Subscriptions
                     </a>
                 </nav>
             </div>
