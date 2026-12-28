@@ -18,19 +18,40 @@ class DoctorPatientController extends Controller
         private SubscriptionGateService $gate
     ) {}
 
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $status = $request->query('status', 'active');
 
         $links = $user->doctor->patientLinks()
-            ->when(in_array($status, ['active', 'ended'], true), fn ($q) => $q->where('status', $status))
-            ->with(['patient.user', 'patient.gamification', 'patient.activeTreatmentPlan'])
+            ->when(in_array($status, ['active', 'ended'], true), fn($q) => $q->where('status', $status))
+            ->with([
+                'patient.user',
+                'patient.gamification',
+                'patient.activeTreatmentPlan',
+                'patient.glucoseLogs' => fn($q) => $q
+                    ->where('verification_status', '!=', 'rejected')
+                    ->latest('logged_date')
+                    ->latest('logged_time')
+                    ->limit(1),
+            ])
             ->latest('started_at')
             ->get();
 
+        $patients = $links->map(function ($link) {
+            $patient = $link->patient;
+            if (! $patient) {
+                return null;
+            }
+            $patient->setAttribute('care_status', $link->status);
+            $patient->setAttribute('care_started_at', $link->started_at);
+            $patient->setAttribute('latest_glucose', $patient->glucoseLogs->first());
+            return $patient;
+        })->filter()->values();
+
         return response()->json([
-            'patients' => $links,
+            'patients' => $patients,
             'quota' => $this->gate->doctorQuota($user),
         ]);
     }
@@ -86,6 +107,7 @@ class DoctorPatientController extends Controller
         ], 201);
     }
 
+
     public function show(Request $request, Patient $patient): JsonResponse
     {
         if ($error = $this->ensureActivePatient($request, $patient)) {
@@ -96,11 +118,37 @@ class DoctorPatientController extends Controller
             'user',
             'gamification',
             'activeTreatmentPlan',
-            'treatmentPlans' => fn ($q) => $q->latest()->limit(5),
+            'treatmentPlans' => fn($q) => $q->latest()->limit(5),
         ]);
+
+        $glucoseLogs = $patient->glucoseLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->latest('logged_date')
+            ->latest('logged_time')
+            ->limit(25)
+            ->get();
+
+        $mealLogs = $patient->mealLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->latest('logged_date')
+            ->latest('logged_time')
+            ->limit(25)
+            ->get();
+
+        $insulinLogs = $patient->insulinLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->latest('logged_date')
+            ->latest('logged_time')
+            ->limit(25)
+            ->get();
 
         return response()->json([
             'patient' => $patient,
+            'logs' => [
+                'glucose' => $glucoseLogs,
+                'meals' => $mealLogs,
+                'insulin' => $insulinLogs,
+            ],
         ]);
     }
 

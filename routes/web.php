@@ -12,7 +12,14 @@ Route::prefix('guardian')->name('guardian.')->group(function () {
     Route::view('/doctors', 'guardian.doctors')->name('doctors');
     Route::view('/plans', 'guardian.plans')->name('plans');
 });
-Route::view('/doctor/dashboard', 'doctor.dashboard')->name('doctor.dashboard');
+
+Route::prefix('doctor')->name('doctor.')->group(function () {
+    Route::view('/dashboard', 'doctor.dashboard')->name('dashboard');
+    Route::view('/requests', 'doctor.requests')->name('requests');
+    Route::view('/appointments', 'doctor.appointments')->name('appointments');
+    Route::view('/schedule', 'doctor.schedule')->name('schedule');
+    Route::view('/profile', 'doctor.profile')->name('profile');
+});
 
 Route::prefix('admin')->name('admin.ui.')->group(function () {
     Route::redirect('/', '/admin/dashboard');
