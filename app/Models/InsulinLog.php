@@ -18,6 +18,9 @@ class InsulinLog extends Model
         'logged_date',
         'logged_time',
         'notes',
+        'verification_status',
+        'verified_by',
+        'verified_at',
     ];
 
     protected $casts = [

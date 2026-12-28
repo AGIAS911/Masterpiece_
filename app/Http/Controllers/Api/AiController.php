@@ -12,6 +12,7 @@ use App\Services\SubscriptionGateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class AiController extends Controller
@@ -21,6 +22,7 @@ class AiController extends Controller
         private SubscriptionGateService $gate,
         private GamificationService $gamification
     ) {}
+
 
     public function analyzeMeal(Request $request): JsonResponse
     {
@@ -71,6 +73,7 @@ class AiController extends Controller
 
         $imageBase64 = null;
         $mimeType = null;
+        $storedPath = null;
         $storedImageUrl = null;
         $inputSource = 'text';
 
@@ -78,8 +81,8 @@ class AiController extends Controller
             $file = $request->file('image');
             $mimeType = $file->getMimeType();
             $imageBase64 = base64_encode(file_get_contents($file->getRealPath()));
-            $path = $file->store('meals', 'public');
-            $storedImageUrl = asset('storage/' . $path);
+            $storedPath = $file->store('meals', 'public');
+            $storedImageUrl = asset('storage/' . $storedPath);
             $inputSource = 'image';
         }
 
@@ -93,15 +96,39 @@ class AiController extends Controller
                 $validated['language'] ?? 'ar'
             );
         } catch (Throwable $e) {
+            if ($storedPath) {
+                Storage::disk('public')->delete($storedPath);
+            }
+
             return response()->json([
                 'message' => 'AI meal analysis is temporarily unavailable.',
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 502);
         }
 
+        // Reject non-food / nonsensical inputs immediately
+        $isFood = array_key_exists('is_food', $analysis)
+            ? filter_var($analysis['is_food'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+
+        if (! $isFood || trim((string) ($analysis['food_name'] ?? '')) === '') {
+            if ($storedPath) {
+                Storage::disk('public')->delete($storedPath);
+            }
+
+            return response()->json([
+                'is_food' => false,
+                'message' => ! empty($analysis['ai_advice'])
+                    ? $analysis['ai_advice']
+                    : 'Please enter a valid meal or upload a real food photo.',
+            ], 422);
+        }
+
         $mealLog = null;
         $xp = null;
-        $autoSave = array_key_exists('auto_save', $validated) ? (bool) $validated['auto_save'] : true;
+        $autoSave = $request->has('auto_save')
+            ? $request->boolean('auto_save')
+            : false;
 
         if ($autoSave) {
             $mealLog = MealLog::create([
@@ -129,8 +156,14 @@ class AiController extends Controller
         }
 
         return response()->json([
-            'message' => 'Meal analyzed successfully.',
+            'message' => $autoSave ? 'Meal analyzed and logged.' : 'Meal analyzed. Confirm to log it.',
+            'is_food' => true,
             'analysis' => $analysis,
+            'meal_meta' => [
+                'meal_type' => $validated['meal_type'],
+                'input_source' => $inputSource,
+                'image_url' => $storedImageUrl,
+            ],
             'meal_log' => $mealLog,
             'gamification' => $xp,
             'quota' => [
@@ -138,6 +171,81 @@ class AiController extends Controller
                 'daily_limit' => $dailyLimit,
             ],
         ], $autoSave ? 201 : 200);
+    }
+
+    public function confirmMeal(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'patient_id' => [$user->primary_role === 'guardian' ? 'required' : 'nullable', 'integer', 'exists:patients,id'],
+            'meal_type' => ['required', 'in:breakfast,lunch,dinner,snack'],
+            'food_name' => ['required', 'string', 'max:255'],
+            'calories' => ['required', 'numeric', 'min:0'],
+            'carbs_grams' => ['required', 'numeric', 'min:0'],
+            'sugar_grams' => ['nullable', 'numeric', 'min:0'],
+            'glycemic_index' => ['nullable', 'integer', 'min:0', 'max:150'],
+            'input_source' => ['nullable', 'in:text,image'],
+            'image_url' => ['nullable', 'string', 'max:1000'],
+            'ai_advice' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        if ($user->primary_role === 'guardian') {
+            $patient = Patient::where('id', $validated['patient_id'])
+                ->where('guardian_id', $user->id)
+                ->first();
+
+            if (! $patient) {
+                return response()->json(['message' => 'Forbidden.'], 403);
+            }
+        } else {
+            $patient = $user->patient;
+            if (! $patient) {
+                return response()->json(['message' => 'Patient profile not found.'], 404);
+            }
+        }
+
+        $needsParentApproval = $user->primary_role !== 'guardian'
+            && $patient->ui_mode === 'kids'
+            && ! empty($patient->guardian_id);
+
+        $mealLog = MealLog::create([
+            'patient_id' => $patient->id,
+            'meal_type' => $validated['meal_type'],
+            'food_name' => $validated['food_name'],
+            'calories' => max(0, (int) round((float) $validated['calories'])),
+            'carbs_grams' => max(0, round((float) $validated['carbs_grams'], 1)),
+            'sugar_grams' => max(0, round((float) ($validated['sugar_grams'] ?? 0), 1)),
+            'glycemic_index' => isset($validated['glycemic_index']) ? (int) $validated['glycemic_index'] : null,
+            'input_source' => $validated['input_source'] ?? 'text',
+            'image_url' => $validated['image_url'] ?? null,
+            'ai_advice' => $validated['ai_advice'] ?? null,
+            'verification_status' => $needsParentApproval ? 'pending' : 'approved',
+            'verified_by' => $user->primary_role === 'guardian' ? $user->id : null,
+            'verified_at' => $user->primary_role === 'guardian' ? now() : null,
+            'logged_date' => now()->toDateString(),
+            'logged_time' => now()->format('H:i'),
+        ]);
+
+        $xp = null;
+        if (! $needsParentApproval) {
+            $xp = $this->gamification->awardImmediate(
+                $patient,
+                'meal_log',
+                GamificationService::XP_REWARDS['meal_log'],
+                $mealLog->id,
+                'AI analyzed meal: ' . $mealLog->food_name
+            );
+        }
+
+        return response()->json([
+            'message' => $needsParentApproval
+                ? 'Meal logged! Waiting for parent confirmation to unlock your XP.'
+                : 'Meal logged successfully.',
+            'verification_status' => $mealLog->verification_status,
+            'meal_log' => $mealLog,
+            'gamification' => $xp,
+        ], 201);
     }
 
     public function doctorPatientBrief(Request $request, Patient $patient): JsonResponse

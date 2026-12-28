@@ -31,8 +31,17 @@ class PatientLogController extends Controller
 
         $today = now()->toDateString();
 
-        $todayMeals = $patient->mealLogs()->whereDate('logged_date', $today)->get();
-        $latestGlucose = $patient->glucoseLogs()->latest('logged_date')->latest('logged_time')->first();
+        $todayMeals = $patient->mealLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->whereDate('logged_date', $today)
+            ->get();
+
+        $latestGlucose = $patient->glucoseLogs()
+            ->where('verification_status', '!=', 'rejected')
+            ->latest('logged_date')
+            ->latest('logged_time')
+            ->first();
+
         $latestWeight = $patient->weightLogs()->latest('logged_date')->first();
         $activeTreatmentPlan = $patient->treatmentPlans()->where('is_active', true)->latest()->first();
 
@@ -50,8 +59,14 @@ class PatientLogController extends Controller
                 'calories_consumed' => (int) $todayMeals->sum('calories'),
                 'carbs_consumed' => round((float) $todayMeals->sum('carbs_grams'), 1),
                 'meals_count' => $todayMeals->count(),
-                'glucose_checks_count' => $patient->glucoseLogs()->whereDate('logged_date', $today)->count(),
-                'insulin_doses_count' => $patient->insulinLogs()->whereDate('logged_date', $today)->count(),
+                'glucose_checks_count' => $patient->glucoseLogs()
+                    ->where('verification_status', '!=', 'rejected')
+                    ->whereDate('logged_date', $today)
+                    ->count(),
+                'insulin_doses_count' => $patient->insulinLogs()
+                    ->where('verification_status', '!=', 'rejected')
+                    ->whereDate('logged_date', $today)
+                    ->count(),
             ],
             'latest_glucose' => $latestGlucose,
             'latest_weight' => $latestWeight,
@@ -70,6 +85,7 @@ class PatientLogController extends Controller
         $days = $this->historyDaysLimit($patient);
 
         $logs = $patient->glucoseLogs()
+            ->where('verification_status', '!=', 'rejected')
             ->when($days !== null, fn ($q) => $q->where('logged_date', '>=', now()->subDays($days)->toDateString()))
             ->latest('logged_date')
             ->latest('logged_time')
@@ -92,10 +108,13 @@ class PatientLogController extends Controller
             'logged_time' => ['nullable', 'date_format:H:i'],
         ]);
 
+        $needsParentApproval = $this->needsParentApproval($patient);
+
         $log = GlucoseLog::create([
             'patient_id' => $patient->id,
             'reading_value' => $validated['reading_value'],
             'measurement_time' => $validated['measurement_time'],
+            'verification_status' => $needsParentApproval ? 'pending' : 'approved',
             'logged_date' => $validated['logged_date'] ?? now()->toDateString(),
             'logged_time' => $validated['logged_time'] ?? now()->format('H:i'),
         ]);
@@ -108,16 +127,22 @@ class PatientLogController extends Controller
             default => 'in_range',
         };
 
-        $xp = $this->gamification->awardImmediate(
-            $patient,
-            'glucose_log',
-            GamificationService::XP_REWARDS['glucose_log'],
-            $log->id,
-            'Logged blood glucose reading'
-        );
+        $xp = null;
+        if (! $needsParentApproval) {
+            $xp = $this->gamification->awardImmediate(
+                $patient,
+                'glucose_log',
+                GamificationService::XP_REWARDS['glucose_log'],
+                $log->id,
+                'Logged blood glucose reading'
+            );
+        }
 
         return response()->json([
-            'message' => 'Glucose reading logged successfully.',
+            'message' => $needsParentApproval
+                ? 'Glucose reading saved! Waiting for parent confirmation.'
+                : 'Glucose reading logged successfully.',
+            'verification_status' => $log->verification_status,
             'log' => $log,
             'reading_status' => $status,
             'gamification' => $xp,
@@ -134,6 +159,7 @@ class PatientLogController extends Controller
         $days = $this->historyDaysLimit($patient);
 
         $logs = $patient->mealLogs()
+            ->where('verification_status', '!=', 'rejected')
             ->when($days !== null, fn ($q) => $q->where('logged_date', '>=', now()->subDays($days)->toDateString()))
             ->latest('logged_date')
             ->latest('logged_time')
@@ -163,6 +189,8 @@ class PatientLogController extends Controller
             'logged_time' => ['nullable', 'date_format:H:i'],
         ]);
 
+        $needsParentApproval = $this->needsParentApproval($patient);
+
         $log = MealLog::create([
             'patient_id' => $patient->id,
             'meal_type' => $validated['meal_type'],
@@ -174,20 +202,27 @@ class PatientLogController extends Controller
             'input_source' => $validated['input_source'] ?? 'text',
             'image_url' => $validated['image_url'] ?? null,
             'ai_advice' => $validated['ai_advice'] ?? null,
+            'verification_status' => $needsParentApproval ? 'pending' : 'approved',
             'logged_date' => $validated['logged_date'] ?? now()->toDateString(),
             'logged_time' => $validated['logged_time'] ?? now()->format('H:i'),
         ]);
 
-        $xp = $this->gamification->awardImmediate(
-            $patient,
-            'meal_log',
-            GamificationService::XP_REWARDS['meal_log'],
-            $log->id,
-            'Logged meal: ' . $log->food_name
-        );
+        $xp = null;
+        if (! $needsParentApproval) {
+            $xp = $this->gamification->awardImmediate(
+                $patient,
+                'meal_log',
+                GamificationService::XP_REWARDS['meal_log'],
+                $log->id,
+                'Logged meal: ' . $log->food_name
+            );
+        }
 
         return response()->json([
-            'message' => 'Meal logged successfully.',
+            'message' => $needsParentApproval
+                ? 'Meal saved! Waiting for parent confirmation.'
+                : 'Meal logged successfully.',
+            'verification_status' => $log->verification_status,
             'log' => $log,
             'gamification' => $xp,
         ], 201);
@@ -203,6 +238,7 @@ class PatientLogController extends Controller
         $days = $this->historyDaysLimit($patient);
 
         $logs = $patient->insulinLogs()
+            ->where('verification_status', '!=', 'rejected')
             ->when($days !== null, fn ($q) => $q->where('logged_date', '>=', now()->subDays($days)->toDateString()))
             ->latest('logged_date')
             ->latest('logged_time')
@@ -228,27 +264,36 @@ class PatientLogController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $needsParentApproval = $this->needsParentApproval($patient);
+
         $log = InsulinLog::create([
             'patient_id' => $patient->id,
             'meal_log_id' => $validated['meal_log_id'] ?? null,
             'glucose_log_id' => $validated['glucose_log_id'] ?? null,
             'insulin_type' => $validated['insulin_type'],
             'units' => $validated['units'],
+            'verification_status' => $needsParentApproval ? 'pending' : 'approved',
             'logged_date' => $validated['logged_date'] ?? now()->toDateString(),
             'logged_time' => $validated['logged_time'] ?? now()->format('H:i'),
             'notes' => $validated['notes'] ?? null,
         ]);
 
-        $xp = $this->gamification->awardImmediate(
-            $patient,
-            'insulin_log',
-            GamificationService::XP_REWARDS['insulin_log'],
-            $log->id,
-            'Logged insulin dose'
-        );
+        $xp = null;
+        if (! $needsParentApproval) {
+            $xp = $this->gamification->awardImmediate(
+                $patient,
+                'insulin_log',
+                GamificationService::XP_REWARDS['insulin_log'],
+                $log->id,
+                'Logged insulin dose'
+            );
+        }
 
         return response()->json([
-            'message' => 'Insulin dose logged successfully.',
+            'message' => $needsParentApproval
+                ? 'Insulin dose saved! Waiting for parent confirmation.'
+                : 'Insulin dose logged successfully.',
+            'verification_status' => $log->verification_status,
             'log' => $log,
             'gamification' => $xp,
         ], 201);
@@ -276,6 +321,10 @@ class PatientLogController extends Controller
         $patient = $this->resolvePatient($request);
         if (! $patient) {
             return response()->json(['message' => 'Patient profile not found.'], 404);
+        }
+
+        if ($patient->ui_mode === 'kids') {
+            return response()->json(['message' => 'Weight logging is managed by parents or doctors.'], 403);
         }
 
         $validated = $request->validate([
@@ -308,6 +357,11 @@ class PatientLogController extends Controller
             'log' => $log,
             'gamification' => $xp,
         ], 201);
+    }
+
+    private function needsParentApproval(Patient $patient): bool
+    {
+        return $patient->ui_mode === 'kids' && ! empty($patient->guardian_id);
     }
 
     private function resolvePatient(Request $request): ?Patient

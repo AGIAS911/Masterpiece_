@@ -18,7 +18,7 @@ class Doctor extends Model
         'bio',
         'online_fee',
         'clinic_fee',
-        'cliq_alias',
+        'monthly_care_fee',
         'license_image',
         'status',
     ];
@@ -27,6 +27,7 @@ class Doctor extends Model
         'experience_years' => 'integer',
         'online_fee' => 'decimal:2',
         'clinic_fee' => 'decimal:2',
+        'monthly_care_fee' => 'decimal:2',
     ];
 
     public function user()
@@ -49,6 +50,11 @@ class Doctor extends Model
         return $this->belongsToMany(Patient::class, 'doctor_patient')
             ->withPivot(['status', 'started_at'])
             ->withTimestamps();
+    }
+
+    public function careSubscriptions()
+    {
+        return $this->hasMany(DoctorCareSubscription::class);
     }
 
     public function treatmentPlans()

@@ -215,7 +215,7 @@ class SubscriptionController extends Controller
 
         $redirectBase = $user->primary_role === 'doctor'
             ? url('/doctor/dashboard')
-            : url('/guardian/dashboard');
+            : url('/guardian/plans');
 
         $amountCents = max(100, (int) round((float) $plan->price * 140));
 

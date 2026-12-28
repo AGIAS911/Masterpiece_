@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\Patient\PatientLogController;
 use App\Http\Controllers\Api\PublicDoctorController;
 use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\Guardian\GuardianVerificationController;
+use App\Http\Controllers\Api\Guardian\GuardianCareSubscriptionController;
 
 Route::prefix('auth')->group(function () {
     Route::post('/register/guardian', [RegisterController::class, 'registerGuardian']);
@@ -73,6 +75,12 @@ Route::prefix('guardian')
         Route::get('/dependents/{patient}/overview', [GuardianMonitoringController::class, 'overview']);
         Route::get('/dependents/{patient}/logs', [GuardianMonitoringController::class, 'logs']);
         Route::post('/dependents/{patient}/deduct-xp', [GuardianMonitoringController::class, 'deductXp']);
+
+        Route::get('/verifications/pending', [GuardianVerificationController::class, 'pending']);
+        Route::post('/verifications/{type}/{id}', [GuardianVerificationController::class, 'verify']);
+        Route::get('/care-subscriptions', [GuardianCareSubscriptionController::class, 'index']);
+        Route::post('/care-subscriptions', [GuardianCareSubscriptionController::class, 'store']);
+        Route::post('/care-subscriptions/{careSubscription}/cancel', [GuardianCareSubscriptionController::class, 'cancel']);
     });
 
 Route::prefix('doctor')
@@ -163,6 +171,9 @@ Route::prefix('ai')
     ->middleware('auth:sanctum')
     ->group(function () {
         Route::post('/analyze-meal', [AiController::class, 'analyzeMeal'])
+            ->middleware('role:patient,guardian');
+
+        Route::post('/confirm-meal', [AiController::class, 'confirmMeal'])
             ->middleware('role:patient,guardian');
 
         Route::post('/hero-avatar', [AiController::class, 'generateHeroAvatar'])

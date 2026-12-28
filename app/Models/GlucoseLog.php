@@ -15,6 +15,9 @@ class GlucoseLog extends Model
         'measurement_time',
         'logged_date',
         'logged_time',
+        'verification_status',
+        'verified_by',
+        'verified_at',
     ];
 
     protected $casts = [

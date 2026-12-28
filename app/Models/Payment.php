@@ -13,6 +13,7 @@ class Payment extends Model
         'user_id',
         'subscription_id',
         'appointment_id',
+        'care_subscription_id',
         'doctor_id',
         'amount',
         'method',
@@ -40,6 +41,11 @@ class Payment extends Model
     public function appointment()
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    public function careSubscription()
+    {
+        return $this->belongsTo(DoctorCareSubscription::class, 'care_subscription_id');
     }
 
     public function doctor()

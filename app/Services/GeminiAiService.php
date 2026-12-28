@@ -4,10 +4,13 @@ namespace App\Services;
 
 use App\Models\Patient;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 class GeminiAiService
 {
+
     public function analyzeMeal(
         Patient $patient,
         string $mealType,
@@ -24,32 +27,28 @@ class GeminiAiService
         $langName = $language === 'en' ? 'English' : 'Arabic (simple Jordanian/modern standard)';
 
         $prompt = implode("\n", [
-            'You are a nutrition assistant inside a diabetes and weight management app called Tawazun.',
-            "Analyze the provided {$mealType} meal.",
+            'You are a strict nutrition assistant inside a diabetes and weight management app called Tawazun.',
+            "First, check if the provided input is actually an edible food, drink, or real meal for {$mealType}.",
             'Patient profile:',
             '- Mode: ' . $patient->ui_mode,
             '- Health condition: ' . ($patient->health_condition ?? 'general'),
             '- Diabetes type: ' . ($patient->diabetes_type ?? 'none'),
             '- Daily calorie goal: ' . ($patient->daily_calorie_goal ?? 'not set'),
             '- Daily carb goal (g): ' . ($patient->daily_carb_goal ?? 'not set'),
-            $foodText ? "- Meal description: {$foodText}" : '- Meal description: Analyze from the attached image.',
-            "Write ai_advice in {$langName} using a {$tone} tone. Never prescribe or change insulin doses.",
-            'Return ONLY valid JSON matching this exact schema:',
-            '{"food_name": "string", "calories": 0, "carbs_grams": 0.0, "sugar_grams": 0.0, "glycemic_index": 50, "safety_badge": "green|yellow|red", "ai_advice": "string"}',
+            $foodText ? "- Meal input: {$foodText}" : '- Meal input: Analyze the attached photo.',
+            'Strict Rules:',
+            '1. If the text or photo is NOT real edible food/drink (for example: gibberish, random letters, objects, electronics, cars, people, animals, general questions, or non-food items), you MUST return "is_food": false, set all numbers to 0, set "food_name": "", and write a polite short message in "ai_advice" stating that you only analyze real food and drinks.',
+            '2. If it IS real food/drink, set "is_food": true and estimate realistic nutritional values for ONE standard serving (do NOT output 0 unless it is plain water).',
+            '3. safety_badge must be "green" (low glycemic/balanced), "yellow" (moderate carbs/portion control needed), or "red" (high sugar/junk food).',
+            "4. Write ai_advice strictly in {$langName} using a {$tone} tone. Never prescribe or change insulin doses.",
+            '5. Return ONLY a single valid JSON object with no markdown or extra text.',
+            'Valid food example:',
+            '{"is_food":true,"food_name":"2 Boiled Eggs with Bread","calories":290,"carbs_grams":22.5,"sugar_grams":2.0,"glycemic_index":52,"safety_badge":"green","ai_advice":"Great protein breakfast!"}',
+            'Non-food example:',
+            '{"is_food":false,"food_name":"","calories":0,"carbs_grams":0,"sugar_grams":0,"glycemic_index":0,"safety_badge":"red","ai_advice":"Oops! That does not look like food. Please enter a meal or upload a food photo."}',
         ]);
 
-        $parts = [['text' => $prompt]];
-
-        if ($imageBase64 && $mimeType) {
-            $parts[] = [
-                'inline_data' => [
-                    'mime_type' => $mimeType,
-                    'data' => $imageBase64,
-                ],
-            ];
-        }
-
-        return $this->requestJson($parts);
+        return $this->requestJson($prompt, $imageBase64, $mimeType);
     }
 
     public function generateDoctorBrief(Patient $patient, array $stats, string $language = 'en'): array
@@ -73,7 +72,7 @@ class GeminiAiService
             '{"summary": "string", "trends": ["string"], "risk_flags": ["string"], "suggested_discussion_points": ["string"]}',
         ]);
 
-        return $this->requestJson([['text' => $prompt]]);
+        return $this->requestJson($prompt);
     }
 
     public function generateGuardianWeeklySummary(Patient $patient, array $stats, string $language = 'ar'): array
@@ -95,73 +94,8 @@ class GeminiAiService
             '{"summary": "string", "highlights": ["string"], "watch_outs": ["string"], "actionable_tips": ["string"]}',
         ]);
 
-        return $this->requestJson([['text' => $prompt]]);
+        return $this->requestJson($prompt);
     }
-
-
-    private function requestJson(array $parts): array
-    {
-        $apiKey = config('services.gemini.key');
-        $primaryModel = config('services.gemini.model', 'gemini-3.8-flash');
-        $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
-
-        if (! $apiKey) {
-            throw new RuntimeException('GEMINI_API_KEY is not configured in .env.');
-        }
-
-        $models = array_values(array_unique(array_filter([
-            'gemini-3.8-flash',
-            $primaryModel,
-            'gemini-2.5-flash',
-            'gemini-2.5-flash-lite',
-            'gemini-flash-latest',
-        ])));
-
-        $lastError = 'Gemini request failed.';
-        $lastStatus = 503;
-
-        foreach ($models as $model) {
-            $response = Http::withoutVerifying()
-                ->timeout(30)
-                ->withHeaders([
-                    'Content-Type' => 'application/json',
-                    'X-goog-api-key' => $apiKey,
-                ])
-                ->post("{$baseUrl}/models/{$model}:generateContent", [
-                    'contents' => [
-                        ['parts' => $parts],
-                    ],
-                    'generationConfig' => [
-                        'temperature' => 0.4,
-                        'responseMimeType' => 'application/json',
-                    ],
-                ]);
-
-            if ($response->failed()) {
-                $lastStatus = $response->status();
-                $lastError = $response->json('error.message') ?? ('Gemini HTTP ' . $lastStatus);
-
-                if (in_array($lastStatus, [400, 404, 410, 429, 500, 503], true)) {
-                    continue;
-                }
-
-                throw new RuntimeException($lastError, $lastStatus);
-            }
-
-            $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');
-            $cleaned = trim(preg_replace('/^```(?:json)?|```$/m', '', $rawText));
-            $decoded = json_decode($cleaned, true);
-
-            if (is_array($decoded)) {
-                return $decoded;
-            }
-
-            $lastError = 'Failed to parse structured JSON from Gemini.';
-        }
-
-        throw new RuntimeException($lastError, $lastStatus);
-    }
-
 
     public function designHeroAvatar(
         string $heroName,
@@ -187,6 +121,325 @@ class GeminiAiService
             '{"hero_title":"<2-4 word title>","skin_hex":"#RRGGBB","hair_hex":"#RRGGBB","hair_style":"<allowed>","eye_hex":"#RRGGBB","suit_hex":"#RRGGBB","cape_hex":"#RRGGBB","accent_hex":"#RRGGBB","headgear":"<allowed>","accessory":"<allowed>"}',
         ]);
 
-        return $this->requestJson([['text' => $prompt]]);
+        return $this->requestJson($prompt);
+    }
+
+    private function requestJson(
+        string $prompt,
+        ?string $imageBase64 = null,
+        ?string $mimeType = null
+    ): array {
+        @set_time_limit(120);
+
+        $apiKey = config('services.gemini.key');
+        $configuredModel = config('services.gemini.model', 'gemini-3.5-flash-lite');
+        $baseUrl = rtrim((string) config('services.gemini.base_url', 'https://generativelanguage.googleapis.com/v1beta'), '/');
+        $hasImage = (bool) ($imageBase64 && $mimeType);
+
+        $lastError = 'Gemini request failed.';
+        $lastStatus = 503;
+
+        if ($apiKey) {
+            // 1. Primary (fast for both text & images): generateContent with gemini-3.5-flash-lite
+            $parts = [['text' => $prompt]];
+            if ($hasImage) {
+                $parts[] = [
+                    'inline_data' => [
+                        'mime_type' => $mimeType,
+                        'data' => $imageBase64,
+                    ],
+                ];
+            }
+
+            $genModels = array_values(array_unique(array_filter([
+                'gemini-3.5-flash-lite',
+                $configuredModel !== 'gemini-4-hydrogen' ? $configuredModel : null,
+            ])));
+
+            foreach ($genModels as $model) {
+                try {
+                    $response = Http::withoutVerifying()
+                        ->connectTimeout(8)
+                        ->timeout(35)
+                        ->withOptions(['force_ip_resolve' => 'v4'])
+                        ->withHeaders([
+                            'Content-Type' => 'application/json',
+                            'x-goog-api-key' => $apiKey,
+                        ])
+                        ->post("{$baseUrl}/models/{$model}:generateContent", [
+                            'contents' => [['parts' => $parts]],
+                            'generationConfig' => [
+                                'temperature' => 0.3,
+                                'responseMimeType' => 'application/json',
+                            ],
+                        ]);
+
+                    if ($response->successful()) {
+                        $rawText = (string) $response->json('candidates.0.content.parts.0.text', '');
+                        $decoded = $this->decodeJsonObject($rawText);
+                        if (is_array($decoded)) {
+                            return $decoded;
+                        }
+                        $lastError = 'Failed to parse JSON from Gemini generateContent.';
+                    } else {
+                        $lastStatus = $response->status();
+                        $lastError = $response->json('error.message') ?? ('Gemini HTTP ' . $lastStatus);
+                        Log::warning("Gemini generateContent ({$model}) failed", [
+                            'status' => $lastStatus,
+                            'error' => $lastError,
+                        ]);
+                    }
+                } catch (Throwable $e) {
+                    $lastError = $e->getMessage();
+                    Log::warning("Gemini generateContent ({$model}) exception: " . $lastError);
+                }
+            }
+
+            // 2. Fallback: Interactions API (/v1beta/interactions)
+            if (! in_array($lastStatus, [401, 403], true)) {
+                $interactionModels = array_values(array_unique(array_filter([
+                    'gemini-3.5-flash-lite',
+                    $configuredModel,
+                    'gemini-4-hydrogen',
+                ])));
+
+                foreach ($interactionModels as $model) {
+                    $interaction = $this->requestViaInteractions(
+                        $baseUrl,
+                        $apiKey,
+                        $model,
+                        $prompt,
+                        $imageBase64,
+                        $mimeType
+                    );
+
+                    if (is_array($interaction['data'])) {
+                        return $interaction['data'];
+                    }
+
+                    $lastError = $interaction['error'] ?? $lastError;
+                    $lastStatus = $interaction['status'] ?: 503;
+                    Log::warning("Gemini Interactions ({$model}) failed", [
+                        'status' => $lastStatus,
+                        'error' => $lastError,
+                    ]);
+                }
+            }
+        } else {
+            $lastError = 'GEMINI_API_KEY is not configured in .env.';
+        }
+
+        // 3. Local Ollama fallback for text-only requests
+        if (! $hasImage) {
+            $ollamaResult = $this->requestJsonFromOllama($prompt);
+            if (is_array($ollamaResult)) {
+                return $ollamaResult;
+            }
+        }
+
+        throw new RuntimeException($lastError, $lastStatus);
+    }
+
+    private function requestViaInteractions(
+        string $baseUrl,
+        string $apiKey,
+        string $model,
+        string $prompt,
+        ?string $imageBase64 = null,
+        ?string $mimeType = null
+    ): array {
+        $input = ($imageBase64 && $mimeType)
+            ? [
+                ['type' => 'text', 'text' => $prompt],
+                ['type' => 'image', 'data' => $imageBase64, 'mime_type' => $mimeType],
+            ]
+            : $prompt;
+
+        try {
+            $response = Http::withoutVerifying()
+                ->connectTimeout(8)
+                ->timeout(35)
+                ->withOptions(['force_ip_resolve' => 'v4'])
+                ->withHeaders([
+                    'Content-Type' => 'application/json',
+                    'x-goog-api-key' => $apiKey,
+                ])
+                ->post("{$baseUrl}/interactions", [
+                    'model' => $model,
+                    'input' => $input,
+                ]);
+        } catch (Throwable $e) {
+            return ['data' => null, 'error' => $e->getMessage(), 'status' => 503];
+        }
+
+        if ($response->failed()) {
+            return [
+                'data' => null,
+                'error' => $response->json('error.message') ?? ('Gemini Interactions HTTP ' . $response->status()),
+                'status' => $response->status(),
+            ];
+        }
+
+        $rawText = $this->extractInteractionsText($response->json());
+        $decoded = $rawText !== '' ? $this->decodeJsonObject($rawText) : null;
+
+        if (is_array($decoded)) {
+            return ['data' => $decoded, 'error' => null, 'status' => 200];
+        }
+
+        return [
+            'data' => null,
+            'error' => 'Unparseable Interactions output: ' . substr($rawText ?: $response->body(), 0, 200),
+            'status' => 502,
+        ];
+    }
+
+    private function extractInteractionsText(mixed $payload): string
+    {
+        if (! is_array($payload)) {
+            return '';
+        }
+
+        $steps = $payload['steps'] ?? [];
+        if (is_array($steps)) {
+            for ($i = count($steps) - 1; $i >= 0; $i--) {
+                $step = $steps[$i];
+                if (! is_array($step)) {
+                    continue;
+                }
+
+                if (($step['type'] ?? null) === 'model_output' && is_array($step['content'] ?? null)) {
+                    $texts = [];
+                    foreach ($step['content'] as $part) {
+                        if (is_array($part) && ! empty($part['text']) && is_string($part['text'])) {
+                            $texts[] = $part['text'];
+                        }
+                    }
+                    if (! empty($texts)) {
+                        return implode("\n", $texts);
+                    }
+                }
+            }
+        }
+
+        $outputs = $payload['outputs'] ?? [];
+        if (is_array($outputs)) {
+            for ($i = count($outputs) - 1; $i >= 0; $i--) {
+                $item = $outputs[$i];
+                if (! is_array($item)) {
+                    continue;
+                }
+                if (! empty($item['text']) && is_string($item['text'])) {
+                    return $item['text'];
+                }
+                if (! empty($item['content']) && is_string($item['content'])) {
+                    return $item['content'];
+                }
+                if (! empty($item['parts'][0]['text']) && is_string($item['parts'][0]['text'])) {
+                    return $item['parts'][0]['text'];
+                }
+            }
+        }
+
+        if (! empty($payload['output']['text']) && is_string($payload['output']['text'])) {
+            return $payload['output']['text'];
+        }
+
+        return '';
+    }
+
+    private function requestJsonFromOllama(string $prompt): ?array
+    {
+        $ollamaUrl = rtrim((string) config('services.ollama.url', 'http://127.0.0.1:11434'), '/');
+        $ollamaModel = (string) config('services.ollama.model', 'qwen2.5:3b');
+
+        try {
+            $response = Http::connectTimeout(3)
+                ->timeout(35)
+                ->withOptions(['force_ip_resolve' => 'v4'])
+                ->post("{$ollamaUrl}/api/chat", [
+                    'model' => $ollamaModel,
+                    'format' => 'json',
+                    'stream' => false,
+                    'options' => [
+                        'temperature' => 0.3,
+                        'num_predict' => 220,
+                    ],
+                    'messages' => [
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                ]);
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $rawText = (string) $response->json('message.content', '');
+            return $this->decodeJsonObject($rawText);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function decodeJsonObject(string $rawText): ?array
+    {
+        $cleaned = trim(preg_replace('/^```(?:json)?|```$/m', '', $rawText));
+        $decoded = json_decode($cleaned, true);
+
+        if (is_array($decoded)) {
+            return $decoded;
+        }
+
+        if (preg_match('/\{.*\}/s', $cleaned, $match)) {
+            $decoded = json_decode($match[0], true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+
+        return null;
+    }
+
+
+
+
+    public function deductSilently(
+        \App\Models\Patient $patient,
+        int $guardianUserId,
+        int $points,
+        ?int $sourceId = null
+    ): array {
+        $deduct = abs($points);
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($patient, $guardianUserId, $deduct, $sourceId) {
+            $profile = \App\Models\KidsGamification::firstOrCreate(
+                ['patient_id' => $patient->id],
+                ['total_xp' => 0, 'current_level' => 1, 'unlocked_items' => []]
+            );
+
+            $newXp = max(0, (int) $profile->total_xp - $deduct);
+            $newLevel = max(1, (int) floor($newXp / 100) + 1);
+
+            $profile->update([
+                'total_xp' => $newXp,
+                'current_level' => $newLevel,
+            ]);
+
+            \App\Models\XpTransaction::create([
+                'patient_id' => $patient->id,
+                'awarded_by_user_id' => $guardianUserId,
+                'source_type' => 'guardian_deduction',
+                'source_id' => $sourceId,
+                'points' => -$deduct,
+                'message' => null,
+                'is_claimed' => true,
+            ]);
+
+            return [
+                'points_deducted' => $deduct,
+                'total_xp' => $newXp,
+                'current_level' => $newLevel,
+            ];
+        });
     }
 }

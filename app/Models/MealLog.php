@@ -22,6 +22,9 @@ class MealLog extends Model
         'ai_advice',
         'logged_date',
         'logged_time',
+        'verification_status',
+        'verified_by',
+        'verified_at',
     ];
 
     protected $casts = [

@@ -7,7 +7,11 @@ Route::view('/portal', 'auth.portal')->name('portal');
 Route::view('/login', 'auth.login')->name('login');
 Route::view('/register', 'auth.register')->name('register');
 
-Route::view('/guardian/dashboard', 'guardian.dashboard')->name('guardian.dashboard');
+Route::prefix('guardian')->name('guardian.')->group(function () {
+    Route::view('/dashboard', 'guardian.dashboard')->name('dashboard');
+    Route::view('/doctors', 'guardian.doctors')->name('doctors');
+    Route::view('/plans', 'guardian.plans')->name('plans');
+});
 Route::view('/doctor/dashboard', 'doctor.dashboard')->name('doctor.dashboard');
 
 Route::prefix('admin')->name('admin.ui.')->group(function () {

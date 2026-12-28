@@ -42,7 +42,7 @@ class DoctorProfileController extends Controller
             'bio' => ['nullable', 'string', 'max:2000'],
             'online_fee' => ['sometimes', 'numeric', 'min:0'],
             'clinic_fee' => ['sometimes', 'numeric', 'min:0'],
-            'cliq_alias' => ['nullable', 'string', 'max:100'],
+            'monthly_care_fee' => ['sometimes', 'numeric', 'min:0'],
         ]);
 
         $userFields = collect($validated)->only(['name', 'phone_number'])->toArray();
