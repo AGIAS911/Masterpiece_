@@ -8,9 +8,10 @@
         return;
     }
 
+    const cleanDocName = String(user.name || 'Specialist').trim().replace(/^dr\.?\s+/i, '');
     const nameEl = document.getElementById('doctorName');
     if (nameEl) {
-        nameEl.textContent = `Dr. ${user.name || 'Specialist'}`;
+        nameEl.textContent = `Dr. ${cleanDocName}`;
     }
 
     const Toast = Swal.mixin({
@@ -31,6 +32,36 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+
+    const formatDate = (val) => {
+        if (!val) return '—';
+        const match = String(val).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (!match) return String(val);
+        const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        return date.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+        });
+    };
+
+    const formatTime = (val) => {
+        if (!val) return '';
+        const match = String(val).match(/(\d{1,2}):(\d{2})/);
+        if (!match) return String(val);
+        let hours = Number(match[1]);
+        const minutes = match[2];
+        const period = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        return `${hours}:${minutes} ${period}`;
+    };
+
+    const formatDateTime = (dateVal, timeVal) => {
+        const d = dateVal ? formatDate(dateVal) : '';
+        const t = timeVal ? formatTime(timeVal) : '';
+        if (d && t) return `${d} · ${t}`;
+        return d || t || '—';
+    };
 
     const api = async (url, options = {}) => {
         const headers = {
@@ -96,7 +127,7 @@
                         navBadge.classList.toggle('hidden', count <= 0);
                     }
                     return { approved, doctor, user: profileUser, quota: data.quota || {}, pendingRequestsCount: count };
-                } catch { }
+                } catch {}
             }
 
             return { approved, doctor, user: profileUser, quota: data.quota || {}, pendingRequestsCount: 0 };
@@ -106,7 +137,7 @@
     };
 
     document.getElementById('logoutBtn')?.addEventListener('click', async () => {
-        try { await api('/api/auth/logout', { method: 'POST' }); } catch { }
+        try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
         localStorage.clear();
         window.location.href = '/portal';
     });
@@ -117,6 +148,9 @@
         api,
         showToast,
         escapeHtml,
+        formatDate,
+        formatTime,
+        formatDateTime,
         loadDoctorContext,
         urls: {
             dashboard: appEl?.dataset.dashboardUrl || '/doctor/dashboard',

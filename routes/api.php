@@ -108,7 +108,7 @@ Route::prefix('doctor')
             Route::patch('/patients/{patient}/end-care', [DoctorPatientController::class, 'endCare']);
             Route::post('/patients/{patient}/treatment-plans', [DoctorPatientController::class, 'storeTreatmentPlan']);
             Route::post('/patients/{patient}/bonus', [DoctorPatientController::class, 'awardBonus']);
-
+            Route::put('/patients/{patient}/clinical-profile', [DoctorPatientController::class, 'updateClinicalProfile']);
             Route::get('/appointments', [DoctorAppointmentController::class, 'index']);
             Route::patch('/appointments/{appointment}/status', [DoctorAppointmentController::class, 'updateStatus']);
         });

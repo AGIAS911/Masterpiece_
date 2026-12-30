@@ -2,8 +2,7 @@
     const app = window.DoctorApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, loadDoctorContext } = app;
-
+const { api, showToast, escapeHtml, formatDateTime, loadDoctorContext } = app;
     let allAppointments = [];
     let apptFilter = 'all';
 
@@ -35,8 +34,7 @@
                         <span class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase ${badgeMap[a.status] || 'bg-slate-100 text-slate-600'}">${escapeHtml(a.status)}</span>
                     </div>
                     <p class="mt-1 text-xs font-medium text-slate-500">
-                        ${escapeHtml(a.appointment_date || '')} · ${escapeHtml(a.appointment_time || a.start_time || '')} · ${escapeHtml((a.type || a.consultation_type || 'online').toUpperCase())}
-                    </p>
+${escapeHtml(formatDateTime(a.appointment_date, a.appointment_time || a.start_time))} · ${escapeHtml((a.type || a.consultation_type || 'online').toUpperCase())}                    </p>
                     ${a.notes ? `<p class="mt-1 text-xs text-slate-600">Notes: ${escapeHtml(a.notes)}</p>` : ''}
                 </div>
 

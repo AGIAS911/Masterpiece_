@@ -109,10 +109,10 @@
             const quota = cur.quota || {};
             const plans = (plansRes.plans || plansRes.data || []).filter((p) => p.target_role === 'doctor');
 
-            const activePatients = quota.active_patients ?? 0;
-            const maxPatients = quota.max_patients === null || quota.max_patients === undefined
+            const activePatients = quota.patients_used ?? 0;
+            const maxPatients = quota.patients_limit === null || quota.patients_limit === undefined
                 ? 'Unlimited'
-                : quota.max_patients;
+                : quota.patients_limit;
 
             const isPaidActive = active && Number(active.plan?.price || 0) > 0;
             const endDate = formatDate(active?.to_date);
@@ -161,12 +161,11 @@
                 }
 
                 return `
-                    <div class="flex flex-col justify-between rounded-3xl bg-white p-6 transition ${
-                        isCurrent
-                            ? 'border-2 border-emerald-500 shadow-lg shadow-emerald-100/70'
-                            : meta.highlight
-                                ? 'border-2 border-indigo-600 shadow-xl shadow-indigo-100/80'
-                                : 'border border-slate-200 shadow-sm'
+                    <div class="flex flex-col justify-between rounded-3xl bg-white p-6 transition ${isCurrent
+                        ? 'border-2 border-emerald-500 shadow-lg shadow-emerald-100/70'
+                        : meta.highlight
+                            ? 'border-2 border-indigo-600 shadow-xl shadow-indigo-100/80'
+                            : 'border border-slate-200 shadow-sm'
                     }">
                         <div>
                             <div class="flex items-center justify-between gap-2">
@@ -191,13 +190,12 @@
 
                         <button type="button" ${disabled ? 'disabled' : ''}
                             onclick="selectDoctorPlan(${pl.id}, '${escapeHtml(pl.slug)}', ${Number(pl.price || 0)}, this)"
-                            class="mt-6 w-full rounded-2xl py-3 text-xs font-extrabold transition ${
-                                isCurrent
-                                    ? 'cursor-not-allowed border border-emerald-200 bg-emerald-50 text-emerald-700'
-                                    : disabled
-                                        ? 'cursor-not-allowed bg-slate-100 text-slate-400'
-                                        : 'bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700'
-                            }">
+                            class="mt-6 w-full rounded-2xl py-3 text-xs font-extrabold transition ${isCurrent
+                        ? 'cursor-not-allowed border border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : disabled
+                            ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+                            : 'bg-indigo-600 text-white shadow-md shadow-indigo-200 hover:bg-indigo-700'
+                    }">
                             ${buttonLabel}
                         </button>
                     </div>`;

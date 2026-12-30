@@ -2,8 +2,7 @@
     const app = window.DoctorApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, loadDoctorContext } = app;
-
+    const { api, showToast, escapeHtml, formatDate, loadDoctorContext } = app;
     let allRequests = [];
     let activeFilter = 'all';
     let currentPreviewSub = null;
@@ -65,6 +64,7 @@
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-base font-extrabold text-slate-900">Parent: ${escapeHtml(req.guardian?.name || 'Guardian')}</h3>
+                            ${req.guardian?.phone_number ? `<p class="text-xs font-semibold text-slate-500">Phone: <a href="tel:${escapeHtml(req.guardian.phone_number)}" class="font-bold text-indigo-600 hover:underline">${escapeHtml(req.guardian.phone_number)}</a></p>` : ''}
                             <span class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${meta.cls}">${meta.label}</span>
                         </div>
                         <p class="text-xs font-semibold text-slate-600">
@@ -80,11 +80,10 @@
 
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="openCareRequestPreview(${req.id})"
-                            class="rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
-                                req.status === 'pending_review'
-                                    ? 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
-                                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                            }">
+                            class="rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${req.status === 'pending_review'
+                    ? 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
+                    : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }">
                             ${req.status === 'pending_review' ? 'Preview & Review' : 'View Details'}
                         </button>
                     </div>
@@ -138,7 +137,7 @@
                 const glucoseRows = (child.recent_glucose || []).map((g) => `
                     <div class="flex items-center justify-between text-[11px] py-1">
                         <span class="font-bold ${g.reading_value < 70 || g.reading_value > 250 ? 'text-rose-600' : 'text-slate-800'}">${g.reading_value} mg/dL</span>
-                        <span class="text-slate-500">${escapeHtml(g.measurement_time || '')} · ${escapeHtml(g.logged_date || '')}</span>
+                        <span class="text-slate-500">${escapeHtml(g.measurement_time || '')} · ${escapeHtml(ins.logged_date || '')}</span>
                     </div>`).join('') || '<p class="text-[11px] text-slate-400">No glucose readings yet.</p>';
 
                 const insulinRows = (child.recent_insulin || []).map((ins) => `

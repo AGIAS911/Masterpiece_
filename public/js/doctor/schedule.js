@@ -2,7 +2,7 @@
     const app = window.DoctorApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, loadDoctorContext } = app;
+    const { api, showToast, escapeHtml, formatTime, loadDoctorContext } = app;
     const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     let isApproved = false;
 
@@ -19,7 +19,7 @@
                 <div class="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 p-4">
                     <div>
                         <p class="font-extrabold text-slate-900">${DAY_NAMES[s.day_of_week] ?? 'Day'}</p>
-                        <p class="text-xs text-slate-500">${(s.start_time || '').slice(0, 5)} – ${(s.end_time || '').slice(0, 5)} · ${s.slot_duration_minutes} min · ${(s.session_type || 'both').replace('_', ' ')}</p>
+                        <p class="text-xs text-slate-500">${escapeHtml(formatTime(s.start_time))} – ${escapeHtml(formatTime(s.end_time))}</p>
                     </div>
                     <button type="button" onclick="deleteSchedule(${s.id})"
                         class="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50">

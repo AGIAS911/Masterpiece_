@@ -264,14 +264,14 @@
             <div class="grid gap-3 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Gender *</label>
-                    <select name="gender" required class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500">
+                    <select name="gender" required class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
                         <option value="male">Boy</option>
                         <option value="female">Girl</option>
                     </select>
                 </div>
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Diabetes Type *</label>
-                    <select name="diabetes_type" required class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500">
+                    <select name="diabetes_type" required class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
                         <option value="type1">Type 1 Diabetes</option>
                         <option value="type2">Type 2 Diabetes</option>
                     </select>
@@ -281,7 +281,7 @@
             <div class="grid gap-3 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Relationship</label>
-                    <select name="guardian_relationship" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500">
+                    <select name="guardian_relationship" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
                         <option value="Father">Father</option>
                         <option value="Mother">Mother</option>
                         <option value="Guardian">Guardian</option>
@@ -295,36 +295,9 @@
                 </div>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-3">
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-slate-600">Latest HbA1c (%)</label>
-                    <input name="hba1c_latest" type="number" step="0.1" min="3" max="20" placeholder="7.2"
-                        class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-slate-600">Target Glucose</label>
-                    <input name="target_glucose" type="number" min="70" max="200" value="110" placeholder="110"
-                        class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-slate-600">Daily Carbs (g)</label>
-                    <input name="daily_carb_goal" type="number" min="30" max="400" placeholder="150"
-                        class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
-                </div>
-            </div>
-
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-slate-600">Height (cm) — Optional</label>
-                    <input name="height_cm" type="number" step="0.1" min="80" max="180" placeholder="e.g. 130"
-                        class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-bold text-slate-600">Current Weight (kg) — Optional</label>
-                    <input name="current_weight" type="number" step="0.1" min="12" max="90" placeholder="e.g. 28"
-                        class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500">
-                </div>
-            </div>
+            <p class="rounded-2xl bg-slate-50 p-3 text-[11px] font-medium text-slate-500">
+                Clinical targets, HbA1c, height, weight, and insulin plans are entered and managed by your child's subscribed doctor.
+            </p>
 
             <div class="flex justify-end gap-2 pt-2">
                 <button id="cancelAddChildBtn" type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600">Cancel</button>
