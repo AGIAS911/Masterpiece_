@@ -1,0 +1,21 @@
+<svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="twz_stroke" x1="8" y1="12" x2="40" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="65%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="twz_tint" x1="8" y1="12" x2="40" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.12" />
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill="#FFFFFF" />
+  <g transform="translate(2.4 2.4) scale(0.9)">
+    <polygon points="16,12 32,12 40,24 32,36 16,36 8,24" fill="url(#twz_tint)" />
+    <path d="M23.5 12H16L8 24L16 36H32L40 24L37.2 19.8" stroke="url(#twz_stroke)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M16 12V5.5" stroke="#4F46E5" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M32 36V42.5" stroke="#06B6D4" stroke-width="3.6" stroke-linecap="round" />
+    <circle cx="32.5" cy="12" r="3.8" stroke="#06B6D4" stroke-width="3.2" />
+  </g>
+</svg>
