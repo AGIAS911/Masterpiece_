@@ -306,6 +306,32 @@ class AiController extends Controller
             'custom_prompt' => ['nullable', 'string', 'max:300'],
         ]);
 
+        $profile = $this->gamification->getOrCreateProfile($patient);
+        $step = 500;
+        $totalXp = (int) $profile->total_xp;
+        $earned = (int) floor($totalXp / $step);
+        $used = (int) ($profile->ai_avatar_uses ?? 0);
+        $remaining = max(0, $earned - $used);
+        $nextMilestoneXp = ($earned + 1) * $step;
+        $xpNeeded = max(0, $nextMilestoneXp - $totalXp);
+
+        if ($remaining <= 0) {
+            return response()->json([
+                'message' => "Earn {$xpNeeded} more XP (reach {$nextMilestoneXp} XP) to unlock your next AI Hero Design token!",
+                'locked' => true,
+                'ai_avatar_quota' => [
+                    'xp_step' => $step,
+                    'total_xp' => $totalXp,
+                    'earned' => $earned,
+                    'used' => $used,
+                    'remaining' => 0,
+                    'can_generate' => false,
+                    'next_milestone_xp' => $nextMilestoneXp,
+                    'xp_needed' => $xpNeeded,
+                ],
+            ], 403);
+        }
+
         $customPrompt = trim((string) ($validated['custom_prompt'] ?? ''));
         $primary = config('services.ai.avatar_provider', 'ollama');
         $order = $primary === 'gemini' ? ['gemini', 'ollama'] : ['ollama', 'gemini'];
@@ -332,6 +358,10 @@ class AiController extends Controller
 
         $clean = $this->sanitizeRpgDna($dna, $user->name, $customPrompt, $validated);
 
+        $profile->increment('ai_avatar_uses');
+        $newUsed = $used + 1;
+        $newRemaining = max(0, $earned - $newUsed);
+
         return response()->json([
             'provider' => $provider,
             'hero_title' => $clean['hero_title'],
@@ -347,6 +377,16 @@ class AiController extends Controller
                 'accessory' => $clean['accessory'],
             ],
             'ai_avatar_prompt' => $customPrompt !== '' ? $customPrompt : json_encode($validated),
+            'ai_avatar_quota' => [
+                'xp_step' => $step,
+                'total_xp' => $totalXp,
+                'earned' => $earned,
+                'used' => $newUsed,
+                'remaining' => $newRemaining,
+                'can_generate' => $newRemaining > 0,
+                'next_milestone_xp' => $nextMilestoneXp,
+                'xp_needed' => $xpNeeded,
+            ],
         ]);
     }
 
