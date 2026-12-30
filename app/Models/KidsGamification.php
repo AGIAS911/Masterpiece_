@@ -30,6 +30,29 @@ class KidsGamification extends Model
         'game_high_score' => 'integer',
     ];
 
+    public function getMeta(string $key, mixed $default = null): mixed
+    {
+        $data = is_array($this->unlocked_items) ? $this->unlocked_items : [];
+
+        if (array_is_list($data)) {
+            return $key === 'items' ? $data : $default;
+        }
+
+        return $data[$key] ?? $default;
+    }
+
+    public function setMeta(string $key, mixed $value): void
+    {
+        $data = is_array($this->unlocked_items) ? $this->unlocked_items : [];
+
+        if (array_is_list($data)) {
+            $data = ['items' => $data];
+        }
+
+        $data[$key] = $value;
+        $this->update(['unlocked_items' => $data]);
+    }
+
     public function patient()
     {
         return $this->belongsTo(Patient::class);

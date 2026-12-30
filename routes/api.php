@@ -11,19 +11,19 @@ use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\Auth\LoginController;
 use App\Http\Controllers\Api\Auth\RegisterController;
 use App\Http\Controllers\Api\Doctor\DoctorAppointmentController;
+use App\Http\Controllers\Api\Doctor\DoctorCareSubscriptionController;
 use App\Http\Controllers\Api\Doctor\DoctorPatientController;
 use App\Http\Controllers\Api\Doctor\DoctorProfileController;
 use App\Http\Controllers\Api\Doctor\DoctorScheduleController;
+use App\Http\Controllers\Api\Guardian\GuardianCareSubscriptionController;
 use App\Http\Controllers\Api\Guardian\GuardianDependentController;
 use App\Http\Controllers\Api\Guardian\GuardianMonitoringController;
+use App\Http\Controllers\Api\Guardian\GuardianVerificationController;
 use App\Http\Controllers\Api\Patient\KidsGamificationController;
 use App\Http\Controllers\Api\Patient\PatientLogController;
 use App\Http\Controllers\Api\PublicDoctorController;
 use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\Guardian\GuardianVerificationController;
-use App\Http\Controllers\Api\Guardian\GuardianCareSubscriptionController;
-use App\Http\Controllers\Api\Doctor\DoctorCareSubscriptionController;
 
 Route::prefix('auth')->group(function () {
     Route::post('/register/guardian', [RegisterController::class, 'registerGuardian']);
@@ -97,6 +97,7 @@ Route::prefix('doctor')
             Route::get('/care-requests', [DoctorCareSubscriptionController::class, 'index']);
             Route::get('/care-requests/{careSubscription}/preview', [DoctorCareSubscriptionController::class, 'preview']);
             Route::post('/care-requests/{careSubscription}/review', [DoctorCareSubscriptionController::class, 'review']);
+
             Route::get('/schedules', [DoctorScheduleController::class, 'index']);
             Route::post('/schedules', [DoctorScheduleController::class, 'store']);
             Route::put('/schedules/{schedule}', [DoctorScheduleController::class, 'update']);
@@ -105,10 +106,11 @@ Route::prefix('doctor')
             Route::get('/patients', [DoctorPatientController::class, 'index']);
             Route::post('/patients', [DoctorPatientController::class, 'attach']);
             Route::get('/patients/{patient}', [DoctorPatientController::class, 'show']);
+            Route::put('/patients/{patient}/clinical-profile', [DoctorPatientController::class, 'updateClinicalProfile']);
             Route::patch('/patients/{patient}/end-care', [DoctorPatientController::class, 'endCare']);
             Route::post('/patients/{patient}/treatment-plans', [DoctorPatientController::class, 'storeTreatmentPlan']);
             Route::post('/patients/{patient}/bonus', [DoctorPatientController::class, 'awardBonus']);
-            Route::put('/patients/{patient}/clinical-profile', [DoctorPatientController::class, 'updateClinicalProfile']);
+
             Route::get('/appointments', [DoctorAppointmentController::class, 'index']);
             Route::patch('/appointments/{appointment}/status', [DoctorAppointmentController::class, 'updateStatus']);
         });
@@ -161,9 +163,12 @@ Route::prefix('patient')
 
         Route::get('/weight-logs', [PatientLogController::class, 'weightIndex']);
         Route::post('/weight-logs', [PatientLogController::class, 'storeWeight']);
+
         Route::post('/pin', [LoginController::class, 'setKidPin']);
+
         Route::prefix('gamification')->group(function () {
             Route::get('/', [KidsGamificationController::class, 'show']);
+            Route::post('/companion', [KidsGamificationController::class, 'selectCompanion']);
             Route::post('/claim/{xpTransaction}', [KidsGamificationController::class, 'claimGift']);
             Route::post('/game-score', [KidsGamificationController::class, 'submitGameScore']);
             Route::post('/avatar', [KidsGamificationController::class, 'updateAvatar']);
@@ -171,6 +176,9 @@ Route::prefix('patient')
             Route::post('/unlock-item', [KidsGamificationController::class, 'unlockItem']);
             Route::get('/exercise-readiness', [KidsGamificationController::class, 'exerciseReadiness']);
             Route::post('/camera-workout', [KidsGamificationController::class, 'completeCameraWorkout']);
+
+            Route::get('/academy', [KidsGamificationController::class, 'academyIndex']);
+            Route::post('/academy/{lessonKey}/submit', [KidsGamificationController::class, 'submitAcademyQuiz']);
         });
     });
 
@@ -189,10 +197,10 @@ Route::prefix('ai')
         Route::get('/doctor/patients/{patient}/brief', [AiController::class, 'doctorPatientBrief'])
             ->middleware(['role:doctor', 'doctor.approved']);
 
-        Route::get('/guardian/dependents/{patient}/weekly-summary', [AiController::class, 'guardianWeeklySummary'])
+        Route::get('/guardian/dependents/{patient}/daily-summary', [AiController::class, 'guardianDailySummary'])
             ->middleware('role:guardian');
 
-        Route::get('/guardian/dependents/{patient}/daily-summary', [AiController::class, 'guardianDailySummary'])
+        Route::get('/guardian/dependents/{patient}/weekly-summary', [AiController::class, 'guardianWeeklySummary'])
             ->middleware('role:guardian');
     });
 
