@@ -2,8 +2,7 @@
     const app = window.GuardianApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, formatDoctorName, syncDoctorsNav, urls } = app;
-
+    const { api, showToast, escapeHtml, formatDoctorName, formatDate, syncDoctorsNav, urls } = app;
     const STATUS_META = {
         pending_review: { label: 'Pending Doctor Review', cls: 'bg-amber-100 text-amber-800' },
         approved_unpaid: { label: 'Approved — Ready to Pay', cls: 'bg-indigo-100 text-indigo-700' },
@@ -47,7 +46,7 @@
                             ${sub.final_amount} JOD / month
                             ${hasDiscount ? `<span class="ml-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700">-${sub.discount_amount} JOD Discount</span>` : ''}
                         </p>
-                        ${sub.ends_at && sub.status === 'active' ? `<p class="text-[11px] font-semibold text-emerald-700">Active until ${escapeHtml(String(sub.ends_at).slice(0, 10))}</p>` : ''}
+                        ${sub.ends_at && sub.status === 'active' ? `<p class="text-[11px] font-semibold text-emerald-700">Active until ${escapeHtml(formatDate(sub.ends_at))}</p>` : ''}
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         ${sub.status === 'approved_unpaid' ? `
@@ -128,30 +127,35 @@
 
             const dependents = depData.dependents || [];
             const quota = depData.quota || {};
-            const maxC = quota.max_children ?? 1;
-            const planLabel = quota.plan_name || 'Free Plan';
+            const maxC = quota.children_limit === null || quota.children_limit === undefined
+                ? 'Unlimited'
+                : quota.children_limit;
+            const dailyAi = quota.features?.max_daily_ai_meals ?? 2;
+            const planLabel = quota.plan_name || 'Free Tier';
 
             document.getElementById('currentPlanName').textContent = planLabel;
             document.getElementById('currentPlanDetails').textContent =
-                `Using ${dependents.length} of ${maxC} child slots · Daily AI Meal limit: ${quota.max_daily_ai_meals ?? 3}/day`;
+                `Using ${dependents.length} of ${maxC} child slots · Daily AI Meal limit: ${dailyAi}/day`;
 
             const active = subData.active_subscription;
             const isPaidActive = active && Number(active.plan?.price || 0) > 0;
+            const endDate = formatDate(active?.to_date);
 
             if (isPaidActive) {
                 upgradeBtn.disabled = true;
                 upgradeBtn.className = 'mt-6 w-full rounded-2xl border border-emerald-200 bg-emerald-50 py-3.5 text-xs font-extrabold text-emerald-700 cursor-not-allowed';
 
                 if (active.status === 'cancelled') {
-                    upgradeBtn.textContent = `Cancelled — Active until ${active.to_date}`;
-                    badge.textContent = `Ends ${active.to_date} (No Renewal)`;
+                    upgradeBtn.textContent = `Cancelled — Active until ${endDate}`;
+                    badge.textContent = `Ends ${endDate} (No Renewal)`;
                     cancelBtn.classList.add('hidden');
                 } else {
-                    upgradeBtn.textContent = `Current Active Plan (Until ${active.to_date})`;
-                    badge.textContent = `Active until ${active.to_date}`;
+                    upgradeBtn.textContent = `Current Active Plan (Until ${endDate})`;
+                    badge.textContent = `Active until ${endDate}`;
                     cancelBtn.classList.remove('hidden');
                 }
-            } else {
+            }
+            else {
                 upgradeBtn.disabled = false;
                 upgradeBtn.textContent = 'Upgrade to Family Care';
                 upgradeBtn.className = 'mt-6 w-full rounded-2xl bg-indigo-600 py-3.5 text-xs font-extrabold text-white shadow-md shadow-indigo-200 transition hover:bg-indigo-700';

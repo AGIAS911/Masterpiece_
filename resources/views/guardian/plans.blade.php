@@ -39,11 +39,13 @@
                 <h2 class="mt-4 text-2xl font-extrabold text-slate-900">Free Plan</h2>
                 <p class="mt-1 text-3xl font-extrabold text-indigo-600">0 <span class="text-sm font-semibold text-slate-400">JOD / month</span></p>
                 <ul class="mt-5 space-y-2.5 text-sm text-slate-600">
-                    <li>✓ 1 Diabetic Child Profile + Hero World</li>
-                    <li>✓ 3 AI Meal Analyses per day</li>
-                    <li>✓ Unlimited Glucose &amp; Insulin Logging</li>
+                    <li>✓ <strong>1 Diabetic Child</strong> Profile + Kids Hero World</li>
+                    <li>✓ <strong>2 AI Meal Analyses</strong> per day</li>
+                    <li>✓ <strong>14-Day</strong> Health Log History</li>
                     <li>✓ Pediatric Doctor Follow-up Directory</li>
-                    <li class="text-slate-400">✕ Daily &amp; Weekly AI Summaries &amp; Alerts</li>
+                    <li class="text-slate-400">✕ Smart Critical Alerts &amp; Basal Reminders</li>
+                    <li class="text-slate-400">✕ End-of-Day &amp; Weekly AI Summaries</li>
+                    <li class="text-slate-400">✕ PDF Health Reports Export</li>
                 </ul>
             </div>
             <button type="button" disabled
@@ -59,13 +61,14 @@
                     <span class="text-xs font-bold text-cyan-600">Most Popular</span>
                 </div>
                 <h2 class="mt-4 text-2xl font-extrabold text-slate-900">Family Care</h2>
-                <p class="mt-1 text-3xl font-extrabold text-indigo-600">5 <span class="text-sm font-semibold text-slate-400">JOD / month</span></p>
+                <p class="mt-1 text-3xl font-extrabold text-indigo-600">6 <span class="text-sm font-semibold text-slate-400">JOD / month</span></p>
                 <ul class="mt-5 space-y-2.5 text-sm text-slate-700">
-                    <li>✓ Up to <strong>5 Children</strong> under one Guardian account</li>
-                    <li>✓ <strong>Unlimited</strong> AI Meal Vision &amp; Carb Estimates</li>
+                    <li>✓ Up to <strong>4 Children</strong> under one Guardian account</li>
+                    <li>✓ <strong>15 AI Meal Analyses</strong> per day (Text &amp; Vision)</li>
+                    <li>✓ <strong>Unlimited</strong> Health Log History &amp; Daily Timeline</li>
+                    <li>✓ <strong>Smart Family Alerts</strong> (Hypo/Hyper &amp; Missed Basal)</li>
                     <li>✓ Full <strong>End-of-Day &amp; Weekly AI Summaries</strong></li>
-                    <li>✓ Smart Parent Alerts &amp; Multi-Child Care</li>
-                    <li>✓ All Kids RPG World &amp; AR Workout Features</li>
+                    <li>✓ <strong>PDF Export</strong> &amp; Full Kids Hero World Access</li>
                 </ul>
             </div>
             <button id="upgradePlanBtn" type="button"

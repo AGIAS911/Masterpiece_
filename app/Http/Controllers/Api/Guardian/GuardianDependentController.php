@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\KidsGamification;
 use App\Models\Patient;
 use App\Models\User;
-use App\Models\WeightLog;
 use App\Services\SubscriptionGateService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -23,15 +23,42 @@ class GuardianDependentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $guardian = $request->user();
+        $alertsEnabled = $this->hasAlertsAccess($guardian);
 
         $dependents = $guardian->dependents()
-            ->with(['user', 'gamification', 'activeTreatmentPlan'])
+            ->with([
+                'user',
+                'gamification',
+                'activeTreatmentPlan',
+                'glucoseLogs' => fn ($q) => $q
+                    ->where('verification_status', '!=', 'rejected')
+                    ->latest('logged_date')
+                    ->latest('logged_time')
+                    ->limit(1),
+                'doctorLinks' => fn ($q) => $q
+                    ->where('status', 'active')
+                    ->with('doctor.user:id,name,phone_number,email')
+                    ->latest('started_at')
+                    ->limit(1),
+            ])
             ->latest()
             ->get();
+
+        $dependents->each(function ($patient) {
+            $patient->setAttribute('latest_glucose', $patient->glucoseLogs->first());
+            $patient->setAttribute('age', $patient->date_of_birth ? Carbon::parse($patient->date_of_birth)->age : null);
+            $patient->setAttribute('active_doctor', $patient->doctorLinks->first()?->doctor);
+        });
+
+        $familyAlerts = $alertsEnabled
+            ? $this->collectFamilyAlerts($dependents)
+            : [];
 
         return response()->json([
             'dependents' => $dependents,
             'quota' => $this->gate->guardianQuota($guardian),
+            'alerts_enabled' => $alertsEnabled,
+            'family_alerts' => $familyAlerts,
         ]);
     }
 
@@ -53,12 +80,7 @@ class GuardianDependentController extends Controller
             'gender' => ['required', 'in:male,female'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
             'emergency_contact' => ['nullable', 'string', 'max:30'],
-            'health_condition' => ['nullable', 'in:diabetes,both'],
             'diabetes_type' => ['required', 'in:type1,type2'],
-            'height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
-            'current_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
-            'target_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
-            'hba1c_latest' => ['nullable', 'numeric', 'min:3', 'max:20'],
         ]);
 
         $age = Carbon::parse($validated['date_of_birth'])->age;
@@ -83,18 +105,14 @@ class GuardianDependentController extends Controller
             $patient = Patient::create([
                 'user_id' => $childUser->id,
                 'guardian_id' => $guardian->id,
-                'guardian_relationship' => $validated['guardian_relationship'] ?? 'parent',
+                'guardian_relationship' => $validated['guardian_relationship'] ?? 'Parent',
                 'emergency_contact' => $validated['emergency_contact'] ?? $guardian->phone_number,
                 'ui_mode' => 'kids',
                 'login_code' => $this->generateUniqueLoginCode(),
                 'date_of_birth' => $validated['date_of_birth'],
                 'gender' => $validated['gender'],
-                'health_condition' => $validated['health_condition'] ?? 'diabetes',
+                'health_condition' => 'diabetes',
                 'diabetes_type' => $validated['diabetes_type'],
-                'height_cm' => $validated['height_cm'] ?? null,
-                'current_weight' => $validated['current_weight'] ?? null,
-                'target_weight' => $validated['target_weight'] ?? null,
-                'hba1c_latest' => $validated['hba1c_latest'] ?? null,
                 'insulin_regimen' => 'none',
             ]);
 
@@ -106,14 +124,6 @@ class GuardianDependentController extends Controller
                 'has_completed_tutorial' => false,
                 'game_high_score' => 0,
             ]);
-
-            if (! empty($validated['current_weight'])) {
-                WeightLog::create([
-                    'patient_id' => $patient->id,
-                    'weight' => $validated['current_weight'],
-                    'logged_date' => now()->toDateString(),
-                ]);
-            }
 
             return $patient;
         });
@@ -150,12 +160,6 @@ class GuardianDependentController extends Controller
             'name' => ['sometimes', 'string', 'max:255'],
             'guardian_relationship' => ['nullable', 'string', 'max:50'],
             'emergency_contact' => ['nullable', 'string', 'max:30'],
-            'health_condition' => ['sometimes', 'in:diabetes,both'],
-            'diabetes_type' => ['sometimes', 'required', 'in:type1,type2'],
-            'height_cm' => ['nullable', 'numeric', 'min:40', 'max:230'],
-            'current_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
-            'target_weight' => ['nullable', 'numeric', 'min:5', 'max:250'],
-            'hba1c_latest' => ['nullable', 'numeric', 'min:3', 'max:20'],
         ]);
 
         DB::transaction(function () use ($patient, $validated) {
@@ -163,23 +167,10 @@ class GuardianDependentController extends Controller
                 $patient->user->update(['name' => $validated['name']]);
             }
 
-            $oldWeight = $patient->current_weight;
             $patientFields = collect($validated)->except('name')->toArray();
 
             if (! empty($patientFields)) {
                 $patient->update($patientFields);
-            }
-
-            if (
-                array_key_exists('current_weight', $validated)
-                && $validated['current_weight'] !== null
-                && (float) $validated['current_weight'] !== (float) $oldWeight
-            ) {
-                WeightLog::create([
-                    'patient_id' => $patient->id,
-                    'weight' => $validated['current_weight'],
-                    'logged_date' => now()->toDateString(),
-                ]);
             }
         });
 
@@ -209,6 +200,100 @@ class GuardianDependentController extends Controller
             'login_code' => $newCode,
             'dependent_id' => $patient->id,
         ]);
+    }
+
+    private function hasAlertsAccess(User $guardian): bool
+    {
+        if ($this->gate->hasFeature($guardian, 'critical_alerts')) {
+            return true;
+        }
+
+        $active = $guardian->activeSubscription()->with('plan')->first();
+
+        return $active !== null && (float) ($active->plan?->price ?? 0) > 0;
+    }
+
+    private function collectFamilyAlerts(Collection $dependents): array
+    {
+        $since48h = now()->subDays(2)->toDateString();
+        $since24h = now()->subDay()->toDateString();
+        $alerts = [];
+
+        foreach ($dependents as $patient) {
+            $childName = $patient->user?->name ?? 'Child';
+
+            $recentGlucose = $patient->glucoseLogs()
+                ->where('verification_status', '!=', 'rejected')
+                ->where('logged_date', '>=', $since48h)
+                ->orderByDesc('logged_date')
+                ->orderByDesc('logged_time')
+                ->get();
+
+            $hypo = $recentGlucose->first(fn ($g) => (float) $g->reading_value < 70);
+            if ($hypo) {
+                $alerts[] = [
+                    'patient_id' => $patient->id,
+                    'child_name' => $childName,
+                    'severity' => 'critical',
+                    'title' => 'Low Blood Sugar (< 70 mg/dL)',
+                    'detail' => "{$hypo->reading_value} mg/dL ({$hypo->measurement_time})",
+                    'logged_date' => Carbon::parse($hypo->logged_date)->toDateString(),
+                    'logged_time' => substr((string) $hypo->logged_time, 0, 5),
+                ];
+            }
+
+            $hyper = $recentGlucose->first(fn ($g) => (float) $g->reading_value > 250);
+            if ($hyper) {
+                $alerts[] = [
+                    'patient_id' => $patient->id,
+                    'child_name' => $childName,
+                    'severity' => 'critical',
+                    'title' => 'High Blood Sugar (> 250 mg/dL)',
+                    'detail' => "{$hyper->reading_value} mg/dL ({$hyper->measurement_time})",
+                    'logged_date' => Carbon::parse($hyper->logged_date)->toDateString(),
+                    'logged_time' => substr((string) $hyper->logged_time, 0, 5),
+                ];
+            }
+
+            if ($recentGlucose->isEmpty()) {
+                $alerts[] = [
+                    'patient_id' => $patient->id,
+                    'child_name' => $childName,
+                    'severity' => 'warning',
+                    'title' => 'No Glucose Logs (48h)',
+                    'detail' => 'No blood glucose readings logged in the last 48 hours',
+                    'logged_date' => '',
+                    'logged_time' => '',
+                ];
+            }
+
+            if (in_array($patient->insulin_regimen, ['basal_only', 'basal_bolus'], true)) {
+                $hasBasal = $patient->insulinLogs()
+                    ->where('verification_status', '!=', 'rejected')
+                    ->where('insulin_type', 'basal')
+                    ->where('logged_date', '>=', $since24h)
+                    ->exists();
+
+                if (! $hasBasal) {
+                    $alerts[] = [
+                        'patient_id' => $patient->id,
+                        'child_name' => $childName,
+                        'severity' => 'warning',
+                        'title' => 'Basal Insulin Not Logged',
+                        'detail' => 'Daily basal insulin has not been logged in the past 24 hours',
+                        'logged_date' => '',
+                        'logged_time' => '',
+                    ];
+                }
+            }
+        }
+
+        usort($alerts, function (array $a, array $b) {
+            $rank = ['critical' => 0, 'warning' => 1];
+            return ($rank[$a['severity']] ?? 2) <=> ($rank[$b['severity']] ?? 2);
+        });
+
+        return $alerts;
     }
 
     private function ensureOwnership(Request $request, Patient $patient): ?JsonResponse

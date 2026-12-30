@@ -19,10 +19,7 @@ class GuardianCareSubscriptionController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $subscriptions = DoctorCareSubscription::with([
-            'doctor.user:id,name',
-            'patients.user:id,name',
-        ])
+        $subscriptions = DoctorCareSubscription::with($this->careRelations())
             ->where('guardian_id', $request->user()->id)
             ->orderByRaw("FIELD(status, 'active', 'approved_unpaid', 'pending_review', 'rejected', 'cancelled', 'expired')")
             ->latest('id')
@@ -73,7 +70,7 @@ class GuardianCareSubscriptionController extends Controller
         $alreadyOpen = DoctorCareSubscription::where('guardian_id', $guardian->id)
             ->where('doctor_id', $doctor->id)
             ->whereIn('status', ['pending_review', 'approved_unpaid', 'active'])
-            ->whereHas('patients', fn ($q) => $q->whereIn('patients.id', $patientIds))
+            ->whereHas('patients', fn($q) => $q->whereIn('patients.id', $patientIds))
             ->exists();
 
         if ($alreadyOpen) {
@@ -103,8 +100,7 @@ class GuardianCareSubscriptionController extends Controller
             return $subscription;
         });
 
-        $careSubscription->load(['doctor.user:id,name', 'patients.user:id,name']);
-
+        $careSubscription->load($this->careRelations());
         return response()->json([
             'message' => 'Care request sent! The doctor will review your child profile and respond shortly.',
             'care_subscription' => $careSubscription,
@@ -143,7 +139,7 @@ class GuardianCareSubscriptionController extends Controller
         $careSubscription->load(['doctor.user:id,name', 'patients.user:id,name']);
 
         $doctorName = preg_replace('/^dr\.?\s+/i', '', trim((string) ($careSubscription->doctor?->user?->name ?? 'Specialist')));
-        $childrenNames = $careSubscription->patients->map(fn ($p) => $p->user?->name ?? 'Child')->implode(', ');
+        $childrenNames = $careSubscription->patients->map(fn($p) => $p->user?->name ?? 'Child')->implode(', ');
         $discountNote = (float) $careSubscription->discount_amount > 0
             ? " (includes {$careSubscription->discount_amount} JOD doctor discount)"
             : '';
@@ -265,7 +261,7 @@ class GuardianCareSubscriptionController extends Controller
                 );
             }
 
-            return [$careSubscription->fresh(['doctor.user:id,name', 'patients.user:id,name']), $payment];
+            return [$careSubscription->refresh()->load($this->careRelations()), $payment];
         });
 
         return response()->json([
@@ -303,7 +299,7 @@ class GuardianCareSubscriptionController extends Controller
             }
         });
 
-        $careSubscription->load(['doctor.user:id,name', 'patients.user:id,name']);
+        $careSubscription->load($this->careRelations());
 
         return response()->json([
             'message' => $wasActive
@@ -311,5 +307,18 @@ class GuardianCareSubscriptionController extends Controller
                 : 'Care request cancelled.',
             'care_subscription' => $careSubscription,
         ]);
+    }
+
+
+    private function careRelations(): array
+    {
+        return [
+            'doctor.user:id,name,phone_number,email',
+            'doctor.schedules' => fn($q) => $q
+                ->where('is_active', true)
+                ->orderBy('day_of_week')
+                ->orderBy('start_time'),
+            'patients.user:id,name',
+        ];
     }
 }

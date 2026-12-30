@@ -2,7 +2,7 @@
     const app = window.GuardianApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml } = app;
+    const { api, showToast, escapeHtml, formatDateTime } = app;
 
     const TYPE_BADGES = {
         glucose: { label: 'Blood Glucose', cls: 'bg-indigo-100 text-indigo-700' },
@@ -13,25 +13,27 @@
     let pendingItems = [];
 
     const renderPending = () => {
+        const sec = document.getElementById('verificationsSection');
         const list = document.getElementById('pendingVerificationsList');
         const badge = document.getElementById('pendingVerificationsBadge');
-        if (!list || !badge) return;
+        const kpi = document.getElementById('kpiPendingCount');
+
+        if (kpi) kpi.textContent = String(pendingItems.length);
+
+        if (!sec || !list || !badge) return;
 
         if (!pendingItems.length) {
-            badge.classList.add('hidden');
-            list.innerHTML = `<p class="rounded-2xl bg-slate-50 py-4 text-center text-xs font-semibold text-slate-400">
-                All child logs are verified. Nothing waiting right now.
-            </p>`;
+            sec.classList.add('hidden');
             return;
         }
 
+        sec.classList.remove('hidden');
         badge.textContent = String(pendingItems.length);
-        badge.classList.remove('hidden');
 
         list.innerHTML = pendingItems.map((item) => {
             const meta = TYPE_BADGES[item.type] || TYPE_BADGES.glucose;
-            const timeText = String(item.logged_time || '').slice(0, 5);
             const rowKey = `${item.type}-${item.id}`;
+            const when = formatDateTime(item.logged_date, item.logged_time);
 
             return `
                 <div id="verify-row-${rowKey}" class="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
@@ -42,7 +44,7 @@
                         </div>
                         <p class="mt-1 text-sm font-extrabold text-slate-900">${escapeHtml(item.title)}</p>
                         <p class="text-xs font-medium text-slate-500">
-                            ${escapeHtml(item.subtitle)} · ${escapeHtml(item.logged_date)} ${escapeHtml(timeText)}
+                            ${escapeHtml(item.subtitle)} · ${escapeHtml(when)}
                         </p>
                     </div>
                     <div class="flex items-center gap-2">
@@ -66,12 +68,7 @@
             const data = await api('/api/guardian/verifications/pending');
             pendingItems = data.items || [];
             renderPending();
-        } catch (err) {
-            const list = document.getElementById('pendingVerificationsList');
-            if (list) {
-                list.innerHTML = `<p class="text-xs font-semibold text-rose-500">${escapeHtml(err.message)}</p>`;
-            }
-        }
+        } catch {}
     };
 
     const verifyLog = async (type, id, action, btnEl) => {

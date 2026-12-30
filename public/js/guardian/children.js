@@ -2,7 +2,7 @@
     const app = window.GuardianApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, urls } = app;
+    const { api, showToast, escapeHtml, formatDoctorName, formatDate, formatTime, formatDateTime, urls } = app;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('stripe_session_id') || params.get('stripe_canceled')) {
@@ -12,37 +12,530 @@
 
     let dependents = [];
     let activeChild = null;
-    let activeLogType = 'glucose';
+    let activeOverview = null;
+    let activeLogType = 'timeline';
+    let alertsEnabled = false;
     let pendingAiAnalysis = null;
     let pendingAiMeta = null;
 
+    const formatLabel = (raw) => String(raw || '')
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const glucoseColorClass = (val) => {
+        const num = Number(val);
+        if (num < 70 || num > 250) return 'bg-rose-100 text-rose-700';
+        if (num > 180) return 'bg-amber-100 text-amber-800';
+        return 'bg-emerald-100 text-emerald-700';
+    };
+
     const statusPill = (status) => {
         if (status === 'pending') {
-            return '<span class="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">Pending</span>';
+            return '<span class="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">Pending</span>';
         }
-        if (status === 'rejected') {
-            return '<span class="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">Rejected</span>';
+        return '';
+    };
+
+    const renderFamilyAlerts = (enabled, alerts) => {
+        const sec = document.getElementById('familyAlertsSection');
+        const locked = document.getElementById('familyAlertsLocked');
+        const kpi = document.getElementById('kpiFamilyAlerts');
+
+        if (!enabled) {
+            sec.classList.add('hidden');
+            locked.classList.remove('hidden');
+            kpi.textContent = 'Locked';
+            return;
         }
-        return '<span class="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700">Verified</span>';
+
+        locked.classList.add('hidden');
+        const list = Array.isArray(alerts) ? alerts : [];
+        kpi.textContent = String(list.length);
+
+        if (!list.length) {
+            sec.classList.add('hidden');
+            return;
+        }
+
+        sec.classList.remove('hidden');
+        document.getElementById('familyAlertsList').innerHTML = list.map((a) => {
+            const isCritical = a.severity === 'critical';
+            const when = a.logged_date ? formatDateTime(a.logged_date, a.logged_time) : '';
+            return `
+                <button type="button" onclick="selectChildById(${a.patient_id})"
+                    class="flex items-start justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition ${
+                        isCritical ? 'border-rose-200 hover:bg-rose-50' : 'border-amber-200 hover:bg-amber-50'
+                    }">
+                    <div>
+                        <p class="text-xs font-extrabold text-slate-900">${escapeHtml(a.child_name)}</p>
+                        <p class="mt-0.5 text-[11px] font-bold ${isCritical ? 'text-rose-700' : 'text-amber-700'}">${escapeHtml(a.title)}</p>
+                        <p class="mt-0.5 text-[11px] text-slate-500">${escapeHtml(a.detail)}${when ? ' · ' + escapeHtml(when) : ''}</p>
+                    </div>
+                    <span class="shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                        isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
+                    }">${escapeHtml(a.severity)}</span>
+                </button>`;
+        }).join('');
+    };
+
+    const renderChildren = () => {
+        const list = document.getElementById('childrenList');
+        if (!dependents.length) {
+            list.innerHTML = `<div class="rounded-2xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-400">
+                No children yet. Click <strong>+ Add</strong> above to create a profile.
+            </div>`;
+            return;
+        }
+
+        list.innerHTML = dependents.map((c) => {
+            const isSelected = activeChild && activeChild.id === c.id;
+            const xp = c.gamification?.total_xp ?? 0;
+            const lvl = c.gamification?.current_level ?? 1;
+            const latestG = c.latest_glucose?.reading_value;
+            const isCritical = alertsEnabled && latestG && (latestG < 70 || latestG > 250);
+
+            return `
+                <button type="button" onclick="selectChildById(${c.id})"
+                    class="flex w-full items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
+                        isSelected
+                            ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-200'
+                            : 'border-slate-200/80 bg-white hover:border-indigo-300 hover:bg-slate-50/60'
+                    }">
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-extrabold text-slate-900">${escapeHtml(c.user?.name || 'Child')}</p>
+                        <p class="mt-0.5 font-mono text-[11px] font-bold text-indigo-600">${escapeHtml(c.login_code)}</p>
+                    </div>
+                    <div class="shrink-0 text-right">
+                        <span class="rounded-lg px-2 py-0.5 text-[10px] font-extrabold ${
+                            isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
+                        }">${latestG ? latestG + ' mg/dL' : 'Lvl ' + lvl}</span>
+                        <p class="mt-1 text-[10px] font-bold text-slate-400">Lvl ${lvl} · ${xp} XP</p>
+                    </div>
+                </button>`;
+        }).join('');
+    };
+
+    const renderDoctorBar = (doc) => {
+        const bar = document.getElementById('activeDoctorBar');
+        if (!doc) {
+            bar.innerHTML = `
+                <span class="font-semibold text-slate-500">No subscribed follow-up doctor assigned to this child yet.</span>
+                <a href="${urls.doctors}" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-indigo-700">Find a Doctor</a>`;
+            return;
+        }
+
+        const phone = doc.user?.phone_number || '';
+        bar.innerHTML = `
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="font-bold text-slate-400">Care Doctor:</span>
+                    <span class="font-extrabold text-slate-900">${escapeHtml(formatDoctorName(doc.user?.name))}</span>
+                    <span class="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">${escapeHtml(doc.specialization || 'Specialist')}</span>
+                </div>
+                ${phone ? `
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-slate-400">Phone:</span>
+                        <a href="tel:${escapeHtml(phone)}" class="font-extrabold text-indigo-700 hover:underline">${escapeHtml(phone)}</a>
+                    </div>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+                ${phone ? `<a href="tel:${escapeHtml(phone)}" class="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-700">Call Doctor</a>` : ''}
+                <a href="${urls.doctors}" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100">Doctor Profile</a>
+            </div>`;
+    };
+
+    const renderQuickStats = (data) => {
+        const p = data.patient || {};
+        const today = data.today_summary || {};
+        const latestG = data.latest_glucose?.reading_value;
+
+        document.getElementById('childQuickStats').innerHTML = `
+            <div class="rounded-2xl bg-slate-50 px-3.5 py-3">
+                <p class="text-[10px] font-bold uppercase text-slate-400">Latest Glucose</p>
+                <p class="mt-0.5 text-base font-extrabold text-indigo-700">${latestG ?? '—'} <span class="text-[10px] font-semibold text-slate-400">mg/dL</span></p>
+                <p class="text-[10px] font-semibold text-slate-400">${today.glucose_checks_count ?? 0} check(s) today</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 px-3.5 py-3">
+                <p class="text-[10px] font-bold uppercase text-slate-400">Today's Meals</p>
+                <p class="mt-0.5 text-base font-extrabold text-slate-900">${today.meals_count ?? 0} <span class="text-[10px] font-semibold text-slate-400">meals</span></p>
+                <p class="text-[10px] font-semibold text-slate-400">${today.carbs_consumed ?? 0}g carbs · ${today.calories_consumed ?? 0} kcal</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 px-3.5 py-3">
+                <p class="text-[10px] font-bold uppercase text-slate-400">Today's Insulin</p>
+                <p class="mt-0.5 text-base font-extrabold text-cyan-700">${today.insulin_units_today ?? 0} <span class="text-[10px] font-semibold text-slate-400">units</span></p>
+                <p class="text-[10px] font-semibold text-slate-400">${today.insulin_doses_count ?? 0} dose(s) today</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 px-3.5 py-3">
+                <p class="text-[10px] font-bold uppercase text-slate-400">Doctor Target</p>
+                <p class="mt-0.5 text-base font-extrabold text-emerald-700">${p.target_glucose ?? '—'} <span class="text-[10px] font-semibold text-slate-400">mg/dL</span></p>
+                <p class="text-[10px] font-semibold text-slate-400">HbA1c: ${p.hba1c_latest ?? '—'}%</p>
+            </div>`;
+    };
+
+    const renderChildAlertsBanner = (data) => {
+        const banner = document.getElementById('childAlertsBanner');
+        const alerts = data.child_alerts || [];
+
+        if (!data.alerts_enabled || !alerts.length) {
+            banner.classList.add('hidden');
+            banner.innerHTML = '';
+            return;
+        }
+
+        banner.classList.remove('hidden');
+        banner.innerHTML = alerts.map((a) => {
+            const isCritical = a.severity === 'critical';
+            const when = a.logged_date ? formatDateTime(a.logged_date, a.logged_time) : '';
+            return `
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs ${
+                    isCritical
+                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                }">
+                    <div>
+                        <span class="font-extrabold">${escapeHtml(a.title)}:</span>
+                        <span class="ml-1 font-medium">${escapeHtml(a.detail)}</span>
+                    </div>
+                    ${when ? `<span class="text-[11px] font-bold opacity-80">${escapeHtml(when)}</span>` : ''}
+                </div>`;
+        }).join('');
+    };
+
+    const renderDoctorPlanTab = (data) => {
+        const p = data.patient || {};
+        const activePlan = data.active_treatment_plan;
+        const plans = data.treatment_plans || [];
+
+        const activeBox = document.getElementById('activeTreatmentPlanBox');
+        if (!activePlan) {
+            activeBox.innerHTML = `
+                <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
+                    <p class="text-xs font-extrabold text-slate-700">No treatment plan assigned yet</p>
+                    <p class="mt-1 text-xs text-slate-500">Once your child's subscribed doctor saves a treatment plan, all targets, insulin ratios, and instructions appear here.</p>
+                </div>`;
+        } else {
+            activeBox.innerHTML = `
+                <div class="space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">Active Plan</span>
+                                ${activePlan.doctor_name ? `<span class="text-xs font-bold text-indigo-700">By ${escapeHtml(formatDoctorName(activePlan.doctor_name))}</span>` : ''}
+                            </div>
+                            <h4 class="mt-2 text-base font-extrabold text-slate-900">${escapeHtml(activePlan.title)}</h4>
+                        </div>
+                        <span class="text-[11px] font-bold text-slate-500">${escapeHtml(formatDate(activePlan.created_at))}</span>
+                    </div>
+
+                    ${activePlan.instructions ? `
+                        <div class="rounded-xl bg-white p-3.5 text-xs leading-relaxed text-slate-700">
+                            <p class="mb-1 text-[10px] font-extrabold uppercase text-slate-400">Clinical Instructions</p>
+                            ${escapeHtml(activePlan.instructions)}
+                        </div>` : ''}
+
+                    <div class="grid gap-2.5 sm:grid-cols-3">
+                        <div class="rounded-xl bg-white p-3">
+                            <p class="text-[10px] font-bold uppercase text-slate-400">Insulin Regimen</p>
+                            <p class="mt-0.5 text-xs font-extrabold text-slate-900">${escapeHtml(formatLabel(activePlan.insulin_regimen))}</p>
+                            <p class="text-[10px] font-semibold text-slate-500">${escapeHtml(formatLabel(activePlan.insulin_timing || 'As advised'))}</p>
+                        </div>
+                        <div class="rounded-xl bg-white p-3">
+                            <p class="text-[10px] font-bold uppercase text-slate-400">Ratios (ICR / ISF)</p>
+                            <p class="mt-0.5 text-xs font-extrabold text-indigo-700">ICR: ${activePlan.insulin_carb_ratio ?? '—'} · ISF: ${activePlan.insulin_sensitivity_factor ?? '—'}</p>
+                            <p class="text-[10px] font-semibold text-slate-500">Target: ${activePlan.target_glucose ?? '—'} mg/dL</p>
+                        </div>
+                        <div class="rounded-xl bg-white p-3">
+                            <p class="text-[10px] font-bold uppercase text-slate-400">Basal &amp; Nutrition</p>
+                            <p class="mt-0.5 text-xs font-extrabold text-cyan-700">${activePlan.basal_dose_units ? `${activePlan.basal_dose_units}u at ${formatTime(activePlan.basal_time)}` : 'No basal'}</p>
+                            <p class="text-[10px] font-semibold text-slate-500">${activePlan.daily_carb_goal ?? '—'}g carbs · ${activePlan.daily_calorie_goal ?? '—'} kcal</p>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        const historyBox = document.getElementById('treatmentPlansHistoryBox');
+        const pastPlans = plans.filter((pl) => !pl.is_active);
+        if (!pastPlans.length) {
+            historyBox.innerHTML = '<p class="text-xs text-slate-400">No previous plans recorded.</p>';
+        } else {
+            historyBox.innerHTML = pastPlans.map((pl) => `
+                <div class="rounded-2xl border border-slate-100 bg-slate-50 p-3.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="font-extrabold text-slate-800">${escapeHtml(pl.title)}</p>
+                        <span class="text-[10px] font-bold text-slate-400">${escapeHtml(formatDate(pl.created_at))}</span>
+                    </div>
+                    ${pl.instructions ? `<p class="mt-1 text-slate-600">${escapeHtml(pl.instructions)}</p>` : ''}
+                    <p class="mt-1.5 text-[11px] font-semibold text-slate-500">
+                        Regimen: ${escapeHtml(formatLabel(pl.insulin_regimen))} · Target: ${pl.target_glucose ?? '—'} mg/dL · Carbs: ${pl.daily_carb_goal ?? '—'}g
+                    </p>
+                </div>`).join('');
+        }
+
+        const h = Number(p.height_cm || 0);
+        const w = Number(p.current_weight || 0);
+        const bmi = h > 0 && w > 0 ? (w / ((h / 100) * (h / 100))).toFixed(1) : '—';
+
+        document.getElementById('childClinicalMetricsBox').innerHTML = `
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">Diabetes Type</span>
+                <span class="font-extrabold uppercase text-indigo-700">${escapeHtml(p.diabetes_type || '—')}</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">Latest HbA1c</span>
+                <span class="font-extrabold text-slate-900">${p.hba1c_latest ?? '—'}%</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">Height</span>
+                <span class="font-extrabold text-slate-900">${p.height_cm ? p.height_cm + ' cm' : '—'}</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">Current / Target Weight</span>
+                <span class="font-extrabold text-slate-900">${p.current_weight ?? '—'} / ${p.target_weight ?? '—'} kg</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">BMI</span>
+                <span class="font-extrabold text-indigo-700">${bmi}</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+                <span class="font-semibold text-slate-500">Daily Goals</span>
+                <span class="font-extrabold text-slate-900">${p.daily_carb_goal ?? '—'}g carbs · ${p.daily_calorie_goal ?? '—'} kcal</span>
+            </div>`;
+    };
+
+    const renderDailyTimeline = (days) => {
+        if (!Array.isArray(days) || !days.length) {
+            return '<p class="text-sm text-slate-400">No daily activity recorded yet for this child.</p>';
+        }
+
+        return `<div class="space-y-4">${days.map((day) => {
+            const s = day.summary || {};
+            const eventsHtml = (day.events || []).map((ev) => {
+                const timeLabel = formatTime(ev.time) || '--:--';
+
+                if (ev.type === 'glucose') {
+                    return `
+                        <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                            <div class="flex items-center gap-3">
+                                <span class="w-16 shrink-0 font-mono text-[11px] font-bold text-slate-500">${escapeHtml(timeLabel)}</span>
+                                <span class="rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-700">GLUCOSE</span>
+                                <div>
+                                    <p class="font-extrabold text-slate-800">${ev.reading_value} mg/dL ${statusPill(ev.verification_status)}</p>
+                                    <p class="text-[11px] text-slate-500">${escapeHtml(formatLabel(ev.measurement_time))}${ev.notes ? ' · ' + escapeHtml(ev.notes) : ''}</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${glucoseColorClass(ev.reading_value)}">
+                                ${ev.reading_value < 70 ? 'Low' : ev.reading_value > 250 ? 'Critical High' : ev.reading_value > 180 ? 'Elevated' : 'In Range'}
+                            </span>
+                        </div>`;
+                }
+
+                if (ev.type === 'meal') {
+                    return `
+                        <div class="flex items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/40 px-3.5 py-2.5 text-xs">
+                            <div class="flex items-center gap-3">
+                                <span class="w-16 shrink-0 font-mono text-[11px] font-bold text-slate-500">${escapeHtml(timeLabel)}</span>
+                                <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">MEAL</span>
+                                <div>
+                                    <p class="font-extrabold text-slate-800">${escapeHtml(ev.food_name)} ${statusPill(ev.verification_status)}</p>
+                                    <p class="text-[11px] text-slate-500">${ev.carbs_grams}g carbs · ${ev.sugar_grams}g sugar · ${ev.calories} kcal</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold capitalize text-emerald-700">${escapeHtml(ev.meal_type || 'meal')}</span>
+                        </div>`;
+                }
+
+                return `
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-cyan-100 bg-cyan-50/40 px-3.5 py-2.5 text-xs">
+                        <div class="flex items-center gap-3">
+                            <span class="w-16 shrink-0 font-mono text-[11px] font-bold text-slate-500">${escapeHtml(timeLabel)}</span>
+                            <span class="rounded-md bg-cyan-100 px-2 py-0.5 text-[10px] font-extrabold text-cyan-700">INSULIN</span>
+                            <div>
+                                <p class="font-extrabold text-slate-800">${ev.units} units ${statusPill(ev.verification_status)}</p>
+                                ${ev.notes ? `<p class="text-[11px] text-slate-500">${escapeHtml(ev.notes)}</p>` : ''}
+                            </div>
+                        </div>
+                        <span class="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold capitalize text-cyan-700">${escapeHtml(ev.insulin_type || 'insulin')}</span>
+                    </div>`;
+            }).join('');
+
+            return `
+                <div class="rounded-2xl border border-slate-200/80 bg-white p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                        <p class="text-sm font-extrabold text-slate-900">${escapeHtml(formatDate(day.date))}</p>
+                        <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                            <span class="rounded-lg bg-indigo-50 px-2.5 py-1 text-indigo-700">Avg: ${s.avg_glucose ?? '—'} mg/dL</span>
+                            <span class="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-700">Meals: ${s.meals_count ?? 0} (${s.total_carbs ?? 0}g)</span>
+                            <span class="rounded-lg bg-cyan-50 px-2.5 py-1 text-cyan-700">Insulin: ${s.total_insulin ?? 0}u</span>
+                        </div>
+                    </div>
+                    <div class="mt-3 space-y-2">${eventsHtml}</div>
+                </div>`;
+        }).join('')}</div>`;
+    };
+
+    const loadLogs = async (type) => {
+        if (!activeChild) return;
+        activeLogType = type;
+        const container = document.getElementById('logsContainer');
+
+        if (type === 'timeline') {
+            container.innerHTML = renderDailyTimeline(activeOverview?.daily_timeline || []);
+            return;
+        }
+
+        container.innerHTML = '<p class="text-xs text-slate-400">Loading logs...</p>';
+        try {
+            const data = await api(`/api/guardian/dependents/${activeChild.id}/logs?type=${type}`);
+            const rows = data.logs?.data || data.logs || [];
+
+            if (!Array.isArray(rows) || !rows.length) {
+                container.innerHTML = `<p class="text-sm text-slate-400">No ${escapeHtml(type)} logs recorded yet.</p>`;
+                return;
+            }
+
+            if (type === 'weight') {
+                container.innerHTML = `<div class="divide-y divide-slate-100">${rows.map((w) => `
+                    <div class="flex items-center justify-between py-3 text-sm">
+                        <p class="font-bold text-slate-800">${w.weight} kg</p>
+                        <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">${escapeHtml(formatDate(w.logged_date))}</span>
+                    </div>`).join('')}</div>`;
+                return;
+            }
+
+            container.innerHTML = `<div class="divide-y divide-slate-100">${rows.slice(0, 25).map((r) => {
+                const badgeCls = type === 'glucose'
+                    ? glucoseColorClass(r.reading_value)
+                    : 'bg-slate-100 text-slate-600';
+
+                const title = r.food_name
+                    ? `${r.food_name} (${r.carbs_grams ?? 0}g carbs · ${r.sugar_grams ?? 0}g sugar · ${r.calories ?? 0} kcal)`
+                    : r.reading_value
+                        ? `${r.reading_value} mg/dL`
+                        : `${r.units ?? 0} units`;
+
+                return `
+                    <div class="flex items-center justify-between gap-3 py-3 text-sm">
+                        <div>
+                            <p class="font-bold text-slate-800">${escapeHtml(title)} ${statusPill(r.verification_status)}</p>
+                            <p class="text-xs text-slate-400">${escapeHtml(formatDateTime(r.logged_date, r.logged_time))}${r.notes ? ' · ' + escapeHtml(r.notes) : ''}</p>
+                        </div>
+                        <span class="shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold ${badgeCls}">
+                            ${escapeHtml(formatLabel(r.meal_type || r.measurement_time || r.insulin_type || type))}
+                        </span>
+                    </div>`;
+            }).join('')}</div>`;
+        } catch (err) {
+            container.innerHTML = `<p class="text-xs text-rose-500">${escapeHtml(err.message)}</p>`;
+        }
+    };
+
+    const loadXpHistory = async () => {
+        if (!activeChild) return;
+        const container = document.getElementById('xpHistoryContainer');
+        try {
+            const data = await api(`/api/guardian/dependents/${activeChild.id}/logs?type=xp`);
+            const rows = data.logs?.data || data.logs || [];
+            if (!rows.length) {
+                container.innerHTML = '<p class="text-xs text-slate-400">No XP activity yet.</p>';
+                return;
+            }
+            container.innerHTML = `<div class="divide-y divide-slate-100">${rows.slice(0, 15).map((tx) => {
+                const positive = Number(tx.points) >= 0;
+                return `
+                    <div class="flex items-center justify-between gap-3 py-2.5">
+                        <div>
+                            <p class="font-bold text-slate-800">${escapeHtml(tx.message || formatLabel(tx.source_type))}</p>
+                            <p class="text-[11px] text-slate-400">${escapeHtml(formatDate(tx.created_at))}</p>
+                        </div>
+                        <span class="rounded-lg px-2.5 py-1 text-xs font-extrabold ${
+                            positive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                        }">${positive ? '+' : ''}${tx.points} XP</span>
+                    </div>`;
+            }).join('')}</div>`;
+        } catch (err) {
+            container.innerHTML = `<p class="text-xs text-rose-500">${escapeHtml(err.message)}</p>`;
+        }
+    };
+
+    const loadOverview = async () => {
+        if (!activeChild) return;
+        try {
+            const data = await api(`/api/guardian/dependents/${activeChild.id}/overview`);
+            activeOverview = data;
+
+            renderDoctorBar(data.active_doctor);
+            renderQuickStats(data);
+            renderChildAlertsBanner(data);
+            renderDoctorPlanTab(data);
+            await loadLogs(activeLogType);
+            await loadXpHistory();
+        } catch (err) {
+            showToast(err.message, true);
+        }
+    };
+
+    const selectChild = async (child) => {
+        activeChild = child;
+        renderChildren();
+
+        document.getElementById('childEmptyState').classList.add('hidden');
+        document.getElementById('workspaceSection').classList.remove('hidden');
+
+        document.getElementById('activeChildName').textContent = child.user?.name || 'Hero';
+        const ageGenderParts = [
+            child.age ? `${child.age} yrs` : null,
+            child.gender ? (child.gender === 'male' ? 'Boy' : 'Girl') : null,
+        ].filter(Boolean);
+        const ageGenderEl = document.getElementById('activeChildAgeGender');
+        ageGenderEl.textContent = ageGenderParts.join(' · ');
+        ageGenderEl.classList.toggle('hidden', !ageGenderParts.length);
+
+        document.getElementById('activeChildType').textContent = child.diabetes_type || 'diabetes';
+        document.getElementById('activeHeroCode').textContent = child.login_code;
+        document.getElementById('activeChildMeta').textContent =
+            `Level ${child.gamification?.current_level ?? 1} · ${child.gamification?.total_xp ?? 0} XP`;
+
+        const dailyBox = document.getElementById('dailySummaryResult');
+        if (dailyBox) {
+            dailyBox.innerHTML = 'Pick a date and click <strong>Generate Daily Report</strong> to review your child\'s full day.';
+        }
+        document.getElementById('dailySummaryUpgradeBox')?.classList.add('hidden');
+        document.getElementById('weeklySummaryResult').textContent =
+            'Click "Generate" to analyze the past 7 days of readings and meals.';
+
+        await loadOverview();
+    };
+
+    window.selectChildById = (id) => {
+        const found = dependents.find((c) => c.id === id);
+        if (found) selectChild(found);
     };
 
     const loadDependents = async () => {
         try {
             const data = await api('/api/guardian/dependents');
             dependents = data.dependents || [];
+            alertsEnabled = Boolean(data.alerts_enabled);
             const quota = data.quota || {};
 
-            const maxC = quota.max_children ?? 1;
-            const planLabel = quota.plan_name || 'Free Plan';
-            document.getElementById('quotaText').textContent =
-                `Plan: ${planLabel} · Children: ${dependents.length} / ${maxC}`;
+            const maxC = quota.children_limit === null || quota.children_limit === undefined
+                ? 'Unlimited'
+                : quota.children_limit;
+            const planLabel = quota.plan_name || 'Free Tier';
 
+            document.getElementById('quotaText').textContent = `${dependents.length} / ${maxC} slots`;
+            document.getElementById('kpiChildren').textContent = `${dependents.length} / ${maxC}`;
+            document.getElementById('kpiGuardianPlan').textContent = planLabel;
+
+            renderFamilyAlerts(alertsEnabled, data.family_alerts || []);
             renderChildren();
+
             if (dependents.length > 0) {
                 const keep = activeChild && dependents.find((c) => c.id === activeChild.id);
-                selectChild(keep || dependents[0]);
+                await selectChild(keep || dependents[0]);
             } else {
                 document.getElementById('workspaceSection').classList.add('hidden');
+                document.getElementById('childEmptyState').classList.remove('hidden');
             }
 
             if (typeof app.loadPendingVerifications === 'function') {
@@ -53,143 +546,12 @@
         }
     };
 
-    const renderChildren = () => {
-        const list = document.getElementById('childrenList');
-        if (!dependents.length) {
-            list.innerHTML = `<div class="col-span-full rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-                No children added yet. Click <strong>+ Add Child</strong> to create your child's profile and Hero Login Code.
-            </div>`;
-            return;
-        }
-
-        list.innerHTML = dependents.map((c) => {
-            const isSelected = activeChild && activeChild.id === c.id;
-            const xp = c.gamification?.total_xp ?? 0;
-            const lvl = c.gamification?.current_level ?? 1;
-            return `
-                <button type="button" onclick="selectChildById(${c.id})"
-                    class="flex items-center justify-between rounded-2xl border p-4 text-left transition ${isSelected ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-200' : 'border-slate-200 bg-white hover:border-indigo-300'
-                }">
-                    <div>
-                        <p class="font-extrabold text-slate-900">${escapeHtml(c.user?.name || 'Child')}</p>
-                        <p class="mt-0.5 font-mono text-xs font-bold text-indigo-600">${escapeHtml(c.login_code)}</p>
-                    </div>
-                    <div class="text-right">
-                        <span class="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-800">Lvl ${lvl}</span>
-                        <p class="mt-1 text-[11px] font-bold text-slate-500">${xp} XP</p>
-                    </div>
-                </button>`;
-        }).join('');
-    };
-
-    window.selectChildById = (id) => {
-        const found = dependents.find((c) => c.id === id);
-        if (found) selectChild(found);
-    };
-
-    const selectChild = (child) => {
-        activeChild = child;
-        renderChildren();
-        document.getElementById('workspaceSection').classList.remove('hidden');
-        document.getElementById('activeChildName').textContent = child.user?.name || 'Hero';
-        document.getElementById('activeChildType').textContent = child.diabetes_type || 'diabetes';
-        document.getElementById('activeHeroCode').textContent = child.login_code;
-        document.getElementById('activeChildMeta').textContent =
-            `HbA1c: ${child.hba1c_latest ?? '—'}% · Level ${child.gamification?.current_level ?? 1}`;
-
-        loadOverview();
-        loadLogs(activeLogType);
-        loadAppointments();
-        const dailyBox = document.getElementById('dailySummaryResult');
-        if (dailyBox) {
-            dailyBox.innerHTML = 'Pick a date and click <strong>Generate End-of-Day Report</strong> to get today\'s AI summary and smart parent alerts.';
-        }
-        document.getElementById('dailySummaryUpgradeBox')?.classList.add('hidden');
-    };
-
-    const loadOverview = async () => {
-        if (!activeChild) return;
-        try {
-            const data = await api(`/api/guardian/dependents/${activeChild.id}/overview`);
-            const s = data.summary || data.stats || data;
-            document.getElementById('overviewStats').innerHTML = `
-                <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                    <p class="text-xs font-bold text-slate-500">Latest / Avg Glucose</p>
-                    <p class="mt-1 text-2xl font-extrabold text-indigo-600">${s.latest_glucose?.reading_value ?? s.glucose_avg ?? '—'} <span class="text-xs text-slate-400">mg/dL</span></p>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                    <p class="text-xs font-bold text-slate-500">Total XP &amp; Level</p>
-                    <p class="mt-1 text-2xl font-extrabold text-amber-600">${activeChild.gamification?.total_xp ?? 0} <span class="text-xs text-slate-400">XP</span></p>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                    <p class="text-xs font-bold text-slate-500">Meals Logged</p>
-                    <p class="mt-1 text-2xl font-extrabold text-slate-900">${s.meals_count ?? s.today_meals ?? 0}</p>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-white p-5">
-                    <p class="text-xs font-bold text-slate-500">Insulin Doses</p>
-                    <p class="mt-1 text-2xl font-extrabold text-cyan-600">${s.insulin_count ?? s.today_insulin ?? 0}</p>
-                </div>`;
-        } catch (err) {
-            document.getElementById('overviewStats').innerHTML = `<p class="col-span-full text-xs text-rose-500">${escapeHtml(err.message)}</p>`;
-        }
-    };
-
-    const loadLogs = async (type) => {
-        if (!activeChild) return;
-        activeLogType = type;
-        const container = document.getElementById('logsContainer');
-        container.innerHTML = '<p class="text-xs text-slate-400">Loading logs...</p>';
-        try {
-            const data = await api(`/api/guardian/dependents/${activeChild.id}/logs?type=${type}`);
-            const rows = data.logs || data[type] || data.data || [];
-            if (!Array.isArray(rows) || !rows.length) {
-                container.innerHTML = `<p class="text-sm text-slate-400">No ${escapeHtml(type)} logs recorded yet.</p>`;
-                return;
-            }
-            container.innerHTML = `<div class="divide-y divide-slate-100">${rows.slice(0, 15).map((r) => `
-                <div class="flex items-center justify-between gap-2 py-3 text-sm">
-                    <div>
-                        <p class="font-bold text-slate-800">${escapeHtml(r.food_name || (r.reading_value ? r.reading_value + ' mg/dL' : null) || (r.units ? r.units + ' units' : 'Entry'))}</p>
-                        <p class="text-xs text-slate-400">${escapeHtml(r.logged_date || '')} ${escapeHtml(r.logged_time || '')}</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        ${r.verification_status ? statusPill(r.verification_status) : ''}
-                        <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">${escapeHtml(r.meal_type || r.measurement_time || r.reading_type || r.insulin_type || type)}</span>
-                    </div>
-                </div>`).join('')}</div>`;
-        } catch (err) {
-            container.innerHTML = `<p class="text-xs text-rose-500">${escapeHtml(err.message)}</p>`;
-        }
-    };
-
-    const loadAppointments = async () => {
-        const list = document.getElementById('appointmentsList');
-        try {
-            const data = await api('/api/appointments');
-            const items = data.appointments || data.data || [];
-            if (!items.length) {
-                list.innerHTML = '<p class="text-sm text-slate-400">No appointments booked yet.</p>';
-                return;
-            }
-            list.innerHTML = items.map((a) => `
-                <div class="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 p-4">
-                    <div>
-                        <p class="font-bold text-slate-900">Dr. ${escapeHtml(a.doctor?.user?.name || 'Specialist')}</p>
-                        <p class="text-xs text-slate-500">${escapeHtml(a.appointment_date || '')} · ${escapeHtml(a.start_time || '')} · ${escapeHtml(a.consultation_type || '')}</p>
-                    </div>
-                    <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold text-indigo-700">${escapeHtml(a.status)}</span>
-                </div>`).join('');
-        } catch (err) {
-            list.innerHTML = `<p class="text-xs text-rose-500">${escapeHtml(err.message)}</p>`;
-        }
-    };
-
     document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
             document.querySelectorAll('.tab-btn').forEach((b) => {
-                b.className = 'tab-btn rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100';
+                b.className = 'tab-btn rounded-xl px-4 py-2 text-xs font-bold text-slate-600 hover:text-indigo-700';
             });
-            btn.className = 'tab-btn rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white';
+            btn.className = 'tab-btn rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-indigo-700 shadow-sm';
             document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
             document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
         });
@@ -216,11 +578,11 @@
                 method: 'POST',
                 body: JSON.stringify({
                     points: Number(payload.points),
-                    reason: payload.reason,
+                    message: payload.message,
                 }),
             });
             e.target.reset();
-            showToast(res.message || 'XP updated silently.');
+            showToast(res.message || 'XP updated.');
             await loadDependents();
         } catch (err) {
             showToast(err.message, true);
@@ -255,8 +617,6 @@
         btn.disabled = true;
         try {
             const payload = Object.fromEntries(new FormData(e.target).entries());
-            payload.ui_mode = 'kids';
-            payload.health_condition = 'diabetes';
             Object.keys(payload).forEach((k) => {
                 if (payload[k] === '') delete payload[k];
             });
@@ -416,7 +776,6 @@
         }
     });
 
-
     document.getElementById('dailySummaryBtn')?.addEventListener('click', async () => {
         if (!activeChild) return;
 
@@ -478,7 +837,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <p class="text-sm font-extrabold text-slate-900">${escapeHtml(report.headline || res.child_name || 'Daily Summary')}</p>
-                            <p class="text-[11px] font-semibold text-slate-500">${escapeHtml(res.date || date)}</p>
+                            <p class="text-[11px] font-semibold text-slate-500">${escapeHtml(formatDate(res.date || date))}</p>
                         </div>
                         <span class="rounded-full px-3 py-1 text-[11px] font-extrabold ${statusBadge.cls}">${statusBadge.text}</span>
                     </div>
@@ -527,13 +886,15 @@
             }
         } finally {
             btn.disabled = false;
-            btn.textContent = 'Generate End-of-Day Report';
+            btn.textContent = 'Generate Daily Report';
         }
     });
 
     document.getElementById('weeklySummaryBtn').onclick = async () => {
         if (!activeChild) return;
+        const btn = document.getElementById('weeklySummaryBtn');
         const box = document.getElementById('weeklySummaryResult');
+        btn.disabled = true;
         box.textContent = 'Generating AI weekly summary...';
         try {
             const res = await api(`/api/ai/guardian/dependents/${activeChild.id}/weekly-summary`);
@@ -556,11 +917,18 @@
                 ${renderList('Watch Outs', data.watch_outs)}
                 ${renderList('Actionable Tips', data.actionable_tips)}`;
         } catch (err) {
-            box.textContent = err.message;
+            if (err.status === 403 && err.data?.upgrade_required) {
+                box.innerHTML = `
+                    <p class="font-bold text-amber-800">${escapeHtml(err.message)}</p>
+                    <a href="${urls.plans}" class="mt-3 inline-block rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-indigo-700">Upgrade to Family Care →</a>`;
+            } else {
+                box.textContent = err.message;
+            }
+        } finally {
+            btn.disabled = false;
         }
     };
 
-    document.getElementById('refreshAppointmentsBtn').onclick = loadAppointments;
     app.hooks.afterVerification = loadDependents;
 
     loadDependents();

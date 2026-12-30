@@ -40,6 +40,36 @@
         return `Dr. ${clean}`;
     };
 
+    const formatDate = (val) => {
+        if (!val) return '—';
+        const match = String(val).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (!match) return String(val);
+        const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        return date.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+        });
+    };
+
+    const formatTime = (val) => {
+        if (!val) return '';
+        const match = String(val).match(/(\d{1,2}):(\d{2})/);
+        if (!match) return String(val);
+        let hours = Number(match[1]);
+        const minutes = match[2];
+        const period = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12 || 12;
+        return `${hours}:${minutes} ${period}`;
+    };
+
+    const formatDateTime = (dateVal, timeVal) => {
+        const d = dateVal ? formatDate(dateVal) : '';
+        const t = timeVal ? formatTime(timeVal) : '';
+        if (d && t) return `${d} · ${t}`;
+        return d || t || '—';
+    };
+
     const api = async (url, options = {}) => {
         const headers = {
             'Accept': 'application/json',
@@ -117,6 +147,9 @@
         showToast,
         escapeHtml,
         formatDoctorName,
+        formatDate,
+        formatTime,
+        formatDateTime,
         syncDoctorsNav,
         refreshDoctorsNav,
         urls: {

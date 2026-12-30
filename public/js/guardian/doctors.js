@@ -2,8 +2,9 @@
     const app = window.GuardianApp;
     if (!app) return;
 
-    const { api, showToast, escapeHtml, formatDoctorName, syncDoctorsNav, urls } = app;
+    const { api, showToast, escapeHtml, formatDoctorName, formatDate, formatTime, syncDoctorsNav, urls } = app;
 
+    const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     let allDoctors = [];
     let dependents = [];
     let careSubscriptions = [];
@@ -76,37 +77,105 @@
 
         list.innerHTML = activeSubs.map((sub) => {
             const doc = sub.doctor || {};
+            const docUser = doc.user || {};
+            const phone = docUser.phone_number || '';
+            const email = docUser.email || '';
+            const schedules = Array.isArray(doc.schedules) ? doc.schedules : [];
             const kidsNames = (sub.patients || []).map((p) => p.user?.name || 'Child').join(', ');
-            const endsDate = sub.ends_at ? String(sub.ends_at).slice(0, 10) : '—';
+            const startsDate = formatDate(sub.starts_at);
+            const endsDate = formatDate(sub.ends_at);
+            const modeLabel = String(doc.consultation_mode || 'both').replace('_', ' ');
+
+            const schedulesHtml = schedules.length
+                ? `<div class="mt-3 border-t border-slate-100 pt-3">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Weekly Clinic &amp; Follow-up Hours</p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        ${schedules.map((s) => `
+                            <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700">
+                                ${DAY_NAMES[s.day_of_week] ?? 'Day'}: ${escapeHtml(formatTime(s.start_time))} – ${escapeHtml(formatTime(s.end_time))}
+                            </span>`).join('')}
+                    </div>
+                   </div>`
+                : '';
 
             return `
-                <div class="flex flex-col justify-between rounded-3xl border-2 border-emerald-200 bg-white p-6 shadow-sm">
-                    <div class="space-y-3">
-                        <div class="flex items-start justify-between gap-2">
+                <div class="col-span-full flex flex-col justify-between overflow-hidden rounded-3xl border-2 border-emerald-200 bg-white shadow-sm">
+                    <div class="bg-gradient-to-r from-indigo-600 via-indigo-700 to-cyan-600 p-5 text-white">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                                <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">Active Monthly Care</span>
-                                <h3 class="mt-2 text-lg font-extrabold text-slate-900">${escapeHtml(formatDoctorName(doc.user?.name))}</h3>
-                                <p class="text-xs font-bold text-indigo-600">${escapeHtml(doc.specialization || 'Pediatric Diabetes')}</p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="rounded-full bg-emerald-400/25 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-100">Active Monthly Care</span>
+                                    <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold">${doc.experience_years ?? 0} yrs experience</span>
+                                    <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold capitalize">${escapeHtml(modeLabel)}</span>
+                                </div>
+                                <h3 class="mt-2 text-xl font-extrabold">${escapeHtml(formatDoctorName(docUser.name))}</h3>
+                                <p class="text-xs font-semibold text-indigo-100">${escapeHtml(doc.specialization || 'Pediatric Diabetes')}</p>
                             </div>
-                            <span class="rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-extrabold text-indigo-700">${sub.final_amount} JOD / mo</span>
-                        </div>
-
-                        <div class="rounded-2xl bg-slate-50 p-3.5 text-xs space-y-1">
-                            <p class="font-semibold text-slate-600">Covered Children (${sub.children_count}): <span class="font-extrabold text-slate-900">${escapeHtml(kidsNames)}</span></p>
-                            <p class="font-semibold text-slate-600">Active Until: <span class="font-extrabold text-emerald-700">${escapeHtml(endsDate)}</span></p>
-                            ${doc.clinic_address ? `<p class="text-slate-500">Clinic: ${escapeHtml(doc.clinic_address)}</p>` : ''}
+                            <div class="rounded-2xl bg-white/15 px-4 py-2 text-right backdrop-blur-sm">
+                                <p class="text-[10px] font-bold uppercase text-indigo-100">Monthly Plan</p>
+                                <p class="text-lg font-extrabold">${sub.final_amount} JOD <span class="text-xs font-medium">/ mo</span></p>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="mt-5 flex flex-wrap items-center gap-2">
-                        <a href="${urls.plans}"
-                            class="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-center text-xs font-extrabold text-white transition hover:bg-indigo-700">
-                            Manage Subscription
-                        </a>
-                        <button type="button" onclick="cancelCareSubscription(${sub.id}, 'active', this)"
-                            class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-extrabold text-rose-600 hover:bg-rose-100 disabled:opacity-60">
-                            Cancel Care
-                        </button>
+                    <div class="space-y-4 p-5">
+                        ${doc.bio ? `
+                            <div class="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
+                                <p class="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">About the Doctor</p>
+                                <p class="mt-1 text-xs leading-relaxed text-slate-700">${escapeHtml(doc.bio)}</p>
+                            </div>` : ''}
+
+                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <div class="rounded-2xl bg-slate-50 p-3.5">
+                                <p class="text-[10px] font-bold uppercase text-slate-400">Phone Number</p>
+                                ${phone
+                                    ? `<a href="tel:${escapeHtml(phone)}" class="mt-1 block text-xs font-extrabold text-indigo-700 hover:underline">${escapeHtml(phone)}</a>`
+                                    : '<p class="mt-1 text-xs font-bold text-slate-400">Not listed</p>'}
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 p-3.5">
+                                <p class="text-[10px] font-bold uppercase text-slate-400">Email</p>
+                                ${email
+                                    ? `<a href="mailto:${escapeHtml(email)}" class="mt-1 block truncate text-xs font-bold text-slate-800 hover:text-indigo-700">${escapeHtml(email)}</a>`
+                                    : '<p class="mt-1 text-xs font-bold text-slate-400">Not listed</p>'}
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 p-3.5">
+                                <p class="text-[10px] font-bold uppercase text-slate-400">Clinic Address</p>
+                                <p class="mt-1 text-xs font-bold text-slate-800">${escapeHtml(doc.clinic_address || 'Online follow-up')}</p>
+                            </div>
+                            <div class="rounded-2xl bg-slate-50 p-3.5">
+                                <p class="text-[10px] font-bold uppercase text-slate-400">Visit Fees</p>
+                                <p class="mt-1 text-xs font-bold text-slate-800">Online: ${doc.online_fee ?? 0} JOD · Clinic: ${doc.clinic_fee ?? 0} JOD</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-100 bg-emerald-50/50 px-4 py-3 text-xs">
+                            <p class="font-semibold text-slate-700">
+                                Covered Children (${sub.children_count}): <span class="font-extrabold text-slate-900">${escapeHtml(kidsNames)}</span>
+                            </p>
+                            <p class="font-semibold text-emerald-700">
+                                Period: <span class="font-extrabold">${escapeHtml(startsDate)}</span> → <span class="font-extrabold">${escapeHtml(endsDate)}</span>
+                            </p>
+                        </div>
+
+                        ${schedulesHtml}
+
+                        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                            ${phone
+                                ? `<a href="tel:${escapeHtml(phone)}" class="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-700">Call Doctor</a>`
+                                : ''}
+                            <a href="${urls.dashboard}"
+                                class="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-extrabold text-indigo-700 transition hover:bg-indigo-100">
+                                View Treatment Plans
+                            </a>
+                            <a href="${urls.plans}"
+                                class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50">
+                                Manage Subscription
+                            </a>
+                            <button type="button" onclick="cancelCareSubscription(${sub.id}, 'active', this)"
+                                class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-extrabold text-rose-600 hover:bg-rose-100 disabled:opacity-60">
+                                Cancel Care
+                            </button>
+                        </div>
                     </div>
                 </div>`;
         }).join('');
@@ -135,6 +204,7 @@
             const kidsNames = (sub.patients || []).map((p) => p.user?.name || 'Child').join(', ');
             const hasDiscount = Number(sub.discount_amount || 0) > 0;
             const canCancel = ['pending_review', 'approved_unpaid'].includes(sub.status);
+            const phone = sub.doctor?.user?.phone_number || '';
 
             return `
                 <div class="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center">
@@ -145,6 +215,7 @@
                         </div>
                         <p class="text-xs font-semibold text-slate-600">
                             Children (${sub.children_count}): <span class="text-slate-900">${escapeHtml(kidsNames)}</span>
+                            ${phone ? ` · Phone: <a href="tel:${escapeHtml(phone)}" class="font-bold text-indigo-600 hover:underline">${escapeHtml(phone)}</a>` : ''}
                         </p>
                         <p class="text-xs font-bold text-indigo-700">
                             ${hasDiscount ? `<span class="mr-1.5 text-slate-400 line-through">${sub.subtotal_amount} JOD</span>` : ''}
@@ -245,7 +316,14 @@
         document.getElementById('profileDocMode').textContent = String(doc.consultation_mode || 'both').replace('_', ' ');
         document.getElementById('profileDocFee').textContent = fee > 0 ? `${fee} JOD` : 'Not set';
         document.getElementById('profileDocBio').textContent = doc.bio || 'No biography provided yet.';
-        document.getElementById('profileDocAddress').textContent = doc.clinic_address ? `Clinic: ${doc.clinic_address}` : '';
+
+        const extraDetails = [
+            doc.clinic_address ? `Clinic: ${doc.clinic_address}` : null,
+            doc.user?.phone_number ? `Phone: ${doc.user.phone_number}` : null,
+            `Online visit: ${doc.online_fee ?? 0} JOD · Clinic visit: ${doc.clinic_fee ?? 0} JOD`,
+        ].filter(Boolean).join(' · ');
+        document.getElementById('profileDocAddress').textContent = extraDetails;
+
         document.getElementById('careGuardianNote').value = '';
         document.getElementById('careRequestError').classList.add('hidden');
 

@@ -3,14 +3,14 @@
 @section('title', 'My Doctor — Tawazun')
 
 @section('guardian-content')
-<div class="space-y-6">
-    <div class="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+<div class="space-y-5">
+    <div class="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 id="doctorsPageTitle" class="text-xl font-extrabold text-slate-900">Pediatric Specialists</h1>
-            <p id="doctorsPageSubtitle" class="mt-0.5 text-xs font-medium text-slate-500">Manage your child's follow-up doctor, track care requests, or browse available specialists.</p>
+            <p class="mt-0.5 text-xs font-medium text-slate-500">View your child's follow-up doctor profile, manage care requests, or browse specialists.</p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-100 p-1">
+        <div class="flex flex-wrap items-center gap-1 rounded-2xl bg-slate-100 p-1">
             <button type="button" data-doc-tab="my"
                 class="doc-tab-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:text-indigo-700">
                 <span>My Doctor</span>
@@ -18,7 +18,7 @@
             </button>
             <button type="button" data-doc-tab="requests"
                 class="doc-tab-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-600 transition hover:text-indigo-700">
-                <span>Care Requests</span>
+                <span>Requests</span>
                 <span id="tabReqCount" class="hidden rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">0</span>
             </button>
             <button type="button" data-doc-tab="browse"
@@ -29,20 +29,17 @@
     </div>
 
     <section id="doc-panel-my" class="doc-panel hidden space-y-4">
-        <div id="myDoctorsList" class="grid gap-5 md:grid-cols-2">
-            <div class="col-span-full rounded-3xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
+        <div id="myDoctorsList" class="grid gap-5">
+            <div class="rounded-3xl border border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-400">
                 Loading your active doctor...
             </div>
         </div>
     </section>
 
     <section id="doc-panel-requests" class="doc-panel hidden space-y-4">
-        <div class="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-base font-extrabold text-slate-900">Doctor Care Requests</h2>
-                    <p class="mt-0.5 text-xs font-medium text-slate-500">Requests awaiting doctor review or ready for Stripe checkout.</p>
-                </div>
+        <div class="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-extrabold text-slate-900">Care Requests</h2>
                 <button id="refreshCareSubsBtn" type="button"
                     class="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
                     Refresh
@@ -54,14 +51,10 @@
         </div>
     </section>
 
-    <section id="doc-panel-browse" class="doc-panel hidden space-y-5">
-        <div class="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h2 class="text-base font-extrabold text-slate-900">Available Pediatric Specialists</h2>
-                <p class="mt-0.5 text-xs font-medium text-slate-500">View doctor profiles, check their fixed monthly fee per child, and send a follow-up request.</p>
-            </div>
-            <input id="doctorSearch" type="text" placeholder="Search by name or specialty..."
-                class="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium outline-none focus:border-indigo-500 sm:w-72">
+    <section id="doc-panel-browse" class="doc-panel hidden space-y-4">
+        <div class="flex justify-end">
+            <input id="doctorSearch" type="text" placeholder="Search doctor by name or specialty..."
+                class="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium shadow-sm outline-none focus:border-indigo-500 sm:w-80">
         </div>
 
         <div id="doctorsGrid" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -119,7 +112,7 @@
                 <div>
                     <label class="mb-1 block text-xs font-bold text-slate-600">Note for the Doctor (Optional)</label>
                     <textarea id="careGuardianNote" name="guardian_note" rows="2"
-                        placeholder="Mention any goals, recent HbA1c notes, or questions..."
+                        placeholder="Mention any goals, recent notes, or questions..."
                         class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"></textarea>
                 </div>
 
